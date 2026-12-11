@@ -1,0 +1,146 @@
+# RADAR-NG: cockpit radar and deliberate target selection
+
+Status: design for the next feature stage. Cursor designation and the track store below
+are not implemented by the initial cockpit-display change.
+
+## First delivery
+
+The `NG` branch includes the confirmed-local-detection performance fix from `main`.
+The first feature delivery adds a native Unity UI radar page using the existing RDA
+contact snapshot. It prefers the F-22E middle MFD, retains a popout fallback, and removes
+the default extra 20 km air-contact display cap. It does not change HOTAS gestures,
+automatic acquisition, native weapon targeting or the radar simulation.
+
+F-22E 1.0.5 asset inspection identifies the live attachment path as
+`Cockpit.tacScreen -> canvas/CentreScreen`, with the native radar under
+`CentreScreen/Radar/center`. The container is about 285 x 275 canvas units. The page
+adds only its own child objects; it does not replace the shared screen material, change
+adjacent instruments, or turn off native radar processing. Other aircraft can use the
+native `radarCenter` parent when it is an identifiable `Radar` rectangle. Unknown
+layouts retain the overlay. In-game fit/readability is pending pilot verification.
+
+## Pilot workflow
+
+1. Select a search region with antenna azimuth/elevation and display range.
+2. See individual measured returns, with own-radar and datalink information distinguishable.
+3. Move the DATA-hat cursor over the desired return. A preview bracket identifies the
+   exact contact a press will designate, including in a close formation.
+4. Tap to designate that contact; select additional tracks deliberately when supported.
+5. Maintain one explicit primary target for weapons/readouts. A new, closer contact never
+   silently becomes primary. Undesignate without clearing unrelated tracks.
+6. Recognize loss of radar updates: the symbol coasts, shows its age, then expires.
+
+This interaction should feel familiar to a War Thunder radar user. The first targeting
+release should not claim War Thunder's detection, missile-guidance or STT physics.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Native[Confirmed native sensor events] --> Measurements[Sensor measurements]
+    Link[Legitimate faction reports] --> Measurements
+    Measurements --> Store[Track store]
+    Store --> Snapshot[Immutable display snapshot]
+    Snapshot --> Cockpit[Cockpit scope]
+    Snapshot --> Popout[Popout scope]
+    HOTAS[HOTAS and focused display] --> Cursor[Cursor and hit testing]
+    Snapshot --> Cursor
+    Cursor --> Designation[Designation controller]
+    Designation --> Bridge[Native target-list bridge]
+    Bridge --> Feedback[Native selection feedback]
+    Feedback --> Designation
+    Designation --> Snapshot
+```
+
+**Sensor measurements.** A small adapter converts confirmed detection events into a
+timestamp, stable identity, measured position/velocity, sensor identity and available
+identification confidence. It records only information the game actually supplies for
+that detection. Local visual/IR information and faction reports must not be relabeled
+as own-radar returns. No scene-wide visibility guesses, global query hooks, or default
+HUD-marker scraping. A runtime Unit reference is an integration handle, not permission
+to read an undetected target's current position or name.
+
+**Track store.** Keep measurement history independently of display refresh. Each entry
+holds last measured state, last measurement time, contributing sources, identification
+confidence and freshness. Repeated callbacks deduplicate by sensor/target/update period.
+Use explicit Fresh -> Coast -> Lost transitions, with bounded history and expiry. Coast
+uses the last measured position/velocity and an increasing uncertainty indication; it
+must not follow the live Unit transform after detection stops. Clearing a screen or
+changing its range does not delete otherwise valid tracks. Aircraft changes and mission
+exit clear ownership-specific state.
+
+**Display snapshots.** Both cockpit and popout consume the same stable list, primary
+designation and cursor state. Geometry is pure bearing/range projection; rendering never
+discovers targets or writes the weapon list. Separate scan coverage, sensor range and
+display scale. Current RDA ties some acquisition gates to display range; audit and split
+those concerns before adding cursor-driven range stepping or richer scan modes.
+
+**Cursor and hit testing.** Store cursor position in normalized scope coordinates. Map
+the DATA hat to a velocity with gentle acceleration; make sensitivity configurable.
+Hit-test only rendered, eligible returns within a small screen-space bracket. Maintain
+the preview identity until deliberate movement or disappearance changes it. For
+overlapping contacts, offer a magnified patch or explicit local cycling; never cycle
+every target in the battlefield. Selection resolves against the snapshot the pilot saw,
+then revalidates against current track state before committing.
+
+**Designation controller.** Keep radar mode, radar track state, native weapon selection
+and pilot designation as separate concepts. RDA currently changes to TRK when the
+native target list becomes nonempty; that cannot remain the definition of a radar lock.
+Manual mode must also stop TWS auto-acquisition from overwriting the pilot's primary
+target. Preserve explicit states such as selected/coasting, selected/no radar track and
+designation rejected. Never report a successful weapon lock solely because a UI bracket
+was drawn. Track-count limits come from reviewed aircraft capabilities, with conservative
+fallbacks for unknown aircraft mods.
+
+**Native target-list bridge.** Reuse the game's normal targeting methods and verify the
+resulting target list. Add/remove/reorder only through the designated interaction,
+preserving other selected contacts where supported. Do not bypass weapon range, seeker,
+line-of-sight or guidance rules. Tactitools and normal game controls can change the list
+too: reconcile these changes without an Update loop fighting another plugin's choice.
+
+## Controls and focus
+
+Proposed for the later manual-targeting release, not applied to the current build:
+
+| Control | Radar-focused action |
+| --- | --- |
+| DATA hat | Slew acquisition cursor |
+| DATA center tap | Designate previewed return / make it primary |
+| DATA center hold | Undesignate primary |
+| Pinky + DATA directions | Antenna azimuth/elevation |
+| TARGET controls | Preserve existing MFD functions until conflict review |
+
+One input router owns these actions. The old antenna-only adapter must not process the
+same DATA gesture simultaneously. Inputs are gated to local aircraft, unpaused gameplay
+and radar focus, and reset on focus loss. Cockpit and popout share focus and state rather
+than handling one press twice. Range/mode actions need a final binding audit because
+Pinky + DATA currently controls range/waveform/SRC-TWS. Do not silently drop those actions
+when introducing antenna steering on that modifier layer.
+
+## Delivery sequence and acceptance
+
+1. **Current display delivery:** validate the F-22E center screen, adjacent instruments,
+   target/camera interaction, visibility toggle, popout fallback, respawn cleanup and
+   frame time. Check a genuine radar return beyond 20 km at a larger selected scale.
+2. **Track foundation:** add provenance/freshness and persistent track identities while
+   preserving the same displayed picture. Verify a contact cannot remain live after its
+   sensor stops observing it, or change identity when another aircraft crosses it.
+3. **Manual designation:** add the cursor, preview bracket and native bridge. In a quiet
+   range mission, choose either of two close aircraft without the default world selector;
+   change primary and undesignate; confirm the selected weapon target follows the choice.
+   Verify no automatic jump to a newly arriving contact.
+4. **Multiple tracks:** choose among separated and overlapping contacts, preserve one
+   primary, show stale/linked tracks honestly, and handle native target-list changes.
+5. **Advanced radar behavior:** only then consider true scan-volume control, revisit
+   timing, RWS/TWS/STT transitions, notching/clutter and missile-support realism. Confirm
+   what the game's native radar can implement before promising each mode.
+
+Keep counters for measurements, duplicates, track expiry, designation attempts/results,
+snapshot size and UI update cost. Bound retained history and marker pools. Reuse the
+existing aggregate timing approach rather than emitting per-target log lines. Compare
+equivalent flights with/without the popout and with dense contacts; the cockpit renderer
+must not introduce extra scene scans or native radar checks.
+
+No model service or AI is needed for these radar interactions. The remaining uncertainty
+is integration behavior and sensor capabilities, which needs game-side observation and
+deterministic state handling rather than generated decisions.
