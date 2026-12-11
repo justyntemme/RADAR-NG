@@ -19,6 +19,14 @@ adjacent instruments, or turn off native radar processing. Other aircraft can us
 native `radarCenter` parent when it is an identifiable `Radar` rectangle. Unknown
 layouts retain the overlay. In-game fit/readability is pending pilot verification.
 
+Pilot testing confirmed the F-22E page works. FS-41 Eclipse 1.2.2 uses
+`Canvas/Mask/RadarPanel/Radar`, with RadarPanel rotated -90 degrees in the texture
+layout. An additional RectMask2D on the rotated page produces an invalid clip rect.
+The Eclipse correction retains the native axis-aligned Mask and omits that redundant
+page mask; live retesting is pending. The popout remains available until the cockpit
+scope has a nonempty mesh and is not culled. Heading-up is the intended pilot default;
+the existing N key switches it with north-up.
+
 ## Pilot workflow
 
 1. Select a search region with antenna azimuth/elevation and display range.

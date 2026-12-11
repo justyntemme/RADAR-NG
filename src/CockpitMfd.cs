@@ -23,7 +23,8 @@ namespace RDA
         internal CockpitMfd(ContactProvider contacts, ModeState modes, RwrPanel rwr)
         { _contacts = contacts; _modes = modes; _rwr = rwr; }
 
-        internal bool Visible => _root != null && _root.activeInHierarchy && _scope != null && !_scope.Failed && !_failed;
+        internal bool Visible => _root != null && _root.activeInHierarchy && _scope != null &&
+            _scope.HasRendered && !_scope.canvasRenderer.cull && !_scope.Failed && !_failed;
 
         internal void Tick()
         {
@@ -60,7 +61,9 @@ namespace RDA
                 if (_scope.Failed) throw new InvalidOperationException("Native radar graphic failed");
                 if (!_root.activeSelf) _root.SetActive(true);
                 if (_root.transform.GetSiblingIndex() != _target.childCount - 1) _root.transform.SetAsLastSibling();
-                if (!Visible || Time.unscaledTime < _nextRefresh) return;
+                // Keep feeding a newly attached page before its first mesh is built.
+                // Only a rendered, unculled page may suppress the fallback popout.
+                if (!_root.activeInHierarchy || Time.unscaledTime < _nextRefresh) return;
                 _nextRefresh = Time.unscaledTime + 1f / Mathf.Clamp(Config.CockpitRefreshHz.Value, 5f, 30f);
                 long started = PerformanceStats.Begin();
                 try { Refresh(); }
@@ -76,7 +79,7 @@ namespace RDA
 
         private void Build(RectTransform parent)
         {
-            _root = new GameObject("RADAR-NG Cockpit Page", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(RectMask2D));
+            _root = new GameObject("RADAR-NG Cockpit Page", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
             _root.layer = parent.gameObject.layer;
             var rect = (RectTransform)_root.transform;
             rect.SetParent(parent, false);
@@ -84,6 +87,7 @@ namespace RDA
             var background = _root.GetComponent<Image>();
             background.color = new Color(0.005f, 0.012f, 0.008f, 1f);
             background.raycastTarget = false;
+            ConfigureClipping(parent);
 
             var plot = new GameObject("Radar Scope", typeof(RectTransform), typeof(CanvasRenderer), typeof(RdaCockpitGraphic));
             plot.layer = parent.gameObject.layer;
@@ -103,6 +107,38 @@ namespace RDA
             _targetInfo = Label(rect, font, Mathf.Max(9, size - 1), .07f, .18f, TextAnchor.MiddleLeft);
             _status = Label(rect, font, Mathf.Max(9, size - 1), .00f, .08f, TextAnchor.MiddleLeft);
             Log.Info("Cockpit radar mounted: " + parent.name + " " + parent.rect.width.ToString("0") + "x" + parent.rect.height.ToString("0"));
+        }
+
+        private void ConfigureClipping(RectTransform parent)
+        {
+            Canvas? canvas = parent.GetComponentInParent<Canvas>();
+            Transform basis = canvas != null ? canvas.rootCanvas.transform : parent;
+            Vector3 right = basis.InverseTransformVector(parent.TransformVector(Vector3.right));
+            Vector3 up = basis.InverseTransformVector(parent.TransformVector(Vector3.up));
+            bool aligned = right.x > 0 && up.y > 0 &&
+                Mathf.Abs(right.y) <= right.magnitude * .0001f &&
+                Mathf.Abs(up.x) <= up.magnitude * .0001f;
+            if (aligned)
+            {
+                _root!.AddComponent<RectMask2D>();
+                return;
+            }
+
+            // FS-41 Eclipse: Canvas/Mask is axis-aligned, but RadarPanel rotates its
+            // descendants -90 degrees. RectMask2D computes its canvas rect from
+            // corners 0 and 2; adding one here produces a negative height and culls
+            // the entire page. Its existing native mask already bounds this screen.
+            RectMask2D? nativeMask = parent.GetComponentInParent<RectMask2D>();
+            if (nativeMask != null && nativeMask.isActiveAndEnabled)
+            {
+                Log.Info("Cockpit radar clipping: native mask for rotated panel");
+                return;
+            }
+
+            // For rotated panels without a native rectangular mask, stencil clipping
+            // follows the actual page polygon instead of assuming canvas-aligned axes.
+            _root!.AddComponent<Mask>().showMaskGraphic = true;
+            Log.Info("Cockpit radar clipping: stencil mask for rotated panel");
         }
 
         private static void Stretch(RectTransform rect, Vector2 min, Vector2 max)

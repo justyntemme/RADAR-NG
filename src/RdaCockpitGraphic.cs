@@ -12,6 +12,7 @@ namespace RDA
         private ModeState? _modes;
         private RwrPanel? _rwr;
         internal bool Failed { get; private set; }
+        internal bool HasRendered { get; private set; }
 
         internal void Initialize(ContactProvider contacts, ModeState modes, RwrPanel rwr)
         { _contacts = contacts; _modes = modes; _rwr = rwr; }
@@ -19,9 +20,14 @@ namespace RDA
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
+            HasRendered = false;
             if (_contacts == null || _modes == null || _rwr == null || Failed) return;
             long started = PerformanceStats.Begin();
-            try { Plot(vh); }
+            try
+            {
+                Plot(vh);
+                HasRendered = vh.currentVertCount > 0;
+            }
             catch (Exception ex)
             {
                 vh.Clear();
