@@ -776,7 +776,7 @@ namespace RDA
             }
 
             float friendMax = Mathf.Max(100f, Config.FriendlyDisplayRangeKm.Value * 1000f);
-            float airMax = Mathf.Max(100f, Config.AirDisplayRangeKm.Value * 1000f);
+            float airCapKm = Config.AirDisplayRangeKm.Value;
 
             for (int i = list.Count - 1; i >= 0; i--)
             {
@@ -803,7 +803,7 @@ namespace RDA
                     continue;
                 }
 
-                if (c.Kind == ContactKind.Air && c.RangeMeters > airMax)
+                if (c.Kind == ContactKind.Air && !CockpitScopeMath.AirWithinFilter(c.RangeMeters, airCapKm))
                 {
                     list.RemoveAt(i);
                 }

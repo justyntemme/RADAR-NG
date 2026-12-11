@@ -1,0 +1,162 @@
+using System;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace RDA
+{
+    // Presentation only: consumes the same cached contact snapshot and ModeState as RadarGui.
+    internal sealed class CockpitMfd : IDisposable
+    {
+        private readonly ContactProvider _contacts;
+        private readonly ModeState _modes;
+        private readonly RwrPanel _rwr;
+        private object? _aircraft;
+        private Component? _cockpit;
+        private GameObject? _root;
+        private RectTransform? _target;
+        private RdaCockpitGraphic? _scope;
+        private Text? _header, _settings, _targetInfo, _status;
+        private float _nextResolve, _nextRefresh;
+        private string? _lastReason;
+        private bool _failed;
+
+        internal CockpitMfd(ContactProvider contacts, ModeState modes, RwrPanel rwr)
+        { _contacts = contacts; _modes = modes; _rwr = rwr; }
+
+        internal bool Visible => _root != null && _root.activeInHierarchy && _scope != null && !_scope.Failed && !_failed;
+
+        internal void Tick()
+        {
+            object? aircraft = _contacts.InMission ? _contacts.Player : null;
+            if (!ReferenceEquals(aircraft, _aircraft))
+            {
+                Dispose();
+                _aircraft = aircraft;
+                _nextResolve = 0;
+                _failed = false;
+                _lastReason = null;
+            }
+            bool requested = Config.PreferCockpitMfd.Value && Config.ShowWindow.Value && _contacts.ShouldDrawHud;
+            if (aircraft == null || !requested)
+            {
+                if (_root != null) _root.SetActive(false);
+                return;
+            }
+            if (_failed) return;
+            try
+            {
+                if (_root == null || _target == null || _cockpit == null)
+                {
+                    if (Time.unscaledTime < _nextResolve) return;
+                    _nextResolve = Time.unscaledTime + 2f;
+                    Dispose();
+                    _target = CockpitScreenResolver.Resolve(aircraft, out _cockpit, out string reason);
+                    if (_lastReason != reason) { Log.Info("Cockpit radar: " + reason); _lastReason = reason; }
+                    if (_target == null) return;
+                    Build(_target);
+                    _nextRefresh = 0;
+                }
+                if (_root == null || _scope == null || _target == null) return;
+                if (_scope.Failed) throw new InvalidOperationException("Native radar graphic failed");
+                if (!_root.activeSelf) _root.SetActive(true);
+                if (_root.transform.GetSiblingIndex() != _target.childCount - 1) _root.transform.SetAsLastSibling();
+                if (!Visible || Time.unscaledTime < _nextRefresh) return;
+                _nextRefresh = Time.unscaledTime + 1f / Mathf.Clamp(Config.CockpitRefreshHz.Value, 5f, 30f);
+                long started = PerformanceStats.Begin();
+                try { Refresh(); }
+                finally { PerformanceStats.End(PerfPhase.CockpitUpdate, started); }
+            }
+            catch (Exception ex)
+            {
+                Dispose();
+                _failed = true;
+                Log.Warn("Cockpit radar unavailable; retaining popout: " + ex.Message);
+            }
+        }
+
+        private void Build(RectTransform parent)
+        {
+            _root = new GameObject("RADAR-NG Cockpit Page", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(RectMask2D));
+            _root.layer = parent.gameObject.layer;
+            var rect = (RectTransform)_root.transform;
+            rect.SetParent(parent, false);
+            Stretch(rect, Vector2.zero, Vector2.one);
+            var background = _root.GetComponent<Image>();
+            background.color = new Color(0.005f, 0.012f, 0.008f, 1f);
+            background.raycastTarget = false;
+
+            var plot = new GameObject("Radar Scope", typeof(RectTransform), typeof(CanvasRenderer), typeof(RdaCockpitGraphic));
+            plot.layer = parent.gameObject.layer;
+            plot.transform.SetParent(rect, false);
+            Stretch((RectTransform)plot.transform, new Vector2(.02f, .18f), new Vector2(.98f, .84f));
+            _scope = plot.GetComponent<RdaCockpitGraphic>();
+            _scope.raycastTarget = false;
+            _scope.Initialize(_contacts, _modes, _rwr);
+
+            Font font;
+            try { font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); }
+            catch { font = Resources.GetBuiltinResource<Font>("Arial.ttf"); }
+            if (font == null) throw new InvalidOperationException("No cockpit font available");
+            int size = Mathf.Clamp(Mathf.RoundToInt(parent.rect.height * .043f), 10, 28);
+            _header = Label(rect, font, size, .91f, .99f, TextAnchor.MiddleLeft);
+            _settings = Label(rect, font, Mathf.Max(9, size - 1), .84f, .92f, TextAnchor.MiddleLeft);
+            _targetInfo = Label(rect, font, Mathf.Max(9, size - 1), .07f, .18f, TextAnchor.MiddleLeft);
+            _status = Label(rect, font, Mathf.Max(9, size - 1), .00f, .08f, TextAnchor.MiddleLeft);
+            Log.Info("Cockpit radar mounted: " + parent.name + " " + parent.rect.width.ToString("0") + "x" + parent.rect.height.ToString("0"));
+        }
+
+        private static void Stretch(RectTransform rect, Vector2 min, Vector2 max)
+        { rect.anchorMin = min; rect.anchorMax = max; rect.offsetMin = rect.offsetMax = Vector2.zero; }
+
+        private static Text Label(RectTransform parent, Font font, int size, float bottom, float top, TextAnchor alignment)
+        {
+            var go = new GameObject("Readout", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+            go.layer = parent.gameObject.layer;
+            go.transform.SetParent(parent, false);
+            Stretch((RectTransform)go.transform, new Vector2(.025f, bottom), new Vector2(.975f, top));
+            Text label = go.GetComponent<Text>();
+            label.font = font;
+            label.fontSize = size;
+            label.color = ScopeDraw.Phosphor;
+            label.alignment = alignment;
+            label.horizontalOverflow = HorizontalWrapMode.Wrap;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
+            label.raycastTarget = false;
+            label.supportRichText = false;
+            return label;
+        }
+
+        private void Refresh()
+        {
+            _scope!.SetVerticesDirty();
+            _header!.text = _modes.StatusLabel + "  " + _modes.Waveform + "   " + _modes.DisplayRangeKm().ToString("0.#") + " km";
+            _settings!.text = "EL " + _modes.AntennaElevationDeg.ToString("+0;-0;0") +
+                (_modes.ElevAuto ? " AUTO" : " MAN") + "  SCN " + _modes.EffectiveScanCenterAzimuthDeg().ToString("+0;-0;0") +
+                (Config.NorthUp.Value ? "  N-UP" : "  HDG-UP");
+            RadarContact? primary = null;
+            foreach (RadarContact c in _contacts.Contacts)
+                if (_modes.LockedContactId == c.Id) { primary = c; break; }
+            _targetInfo!.text = primary == null ? (_modes.Locked ? "TRACK UNAVAILABLE" : "NO TARGET") :
+                Short(primary.Label) + "  " + (primary.RangeMeters / 1000f).ToString("0.0") + " km\n" +
+                "ALT " + primary.AltitudeMeters.ToString("0") + " m  AZ " + primary.AzimuthDeg.ToString("+0;-0;0");
+            string state = !_contacts.EngineRunning ? "ENGINE OFF" : !_contacts.RadarPowered ? "RADAR OFF" : "RADAR";
+            _status!.text = state + "  " + _contacts.Contacts.Count + "  DL " + _contacts.DatalinkCount +
+                (Config.ShowRwr.Value ? "  RWR " + _rwr.Threats.Count : "") +
+                (Config.AirDisplayRangeKm.Value > 0f ? "  AIR CAP " + Config.AirDisplayRangeKm.Value.ToString("0") : "");
+        }
+
+        private static string Short(string text) => text.Length <= 22 ? text : text.Substring(0, 21) + "~";
+
+        public void Dispose()
+        {
+            // Destroy only our presentation objects. Native detectors, target cameras,
+            // adjacent screens and the shared cockpit render texture remain owned by the game.
+            if (_root != null) { _root.SetActive(false); UnityEngine.Object.Destroy(_root); }
+            _root = null;
+            _target = null;
+            _cockpit = null;
+            _scope = null;
+            _header = _settings = _targetInfo = _status = null;
+        }
+    }
+}

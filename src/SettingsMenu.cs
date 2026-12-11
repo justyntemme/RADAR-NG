@@ -9,7 +9,7 @@ namespace RDA
     internal sealed class SettingsMenu
     {
         private const int WindowId = 0x00524442; // 'RDB'
-        private Rect _window = new Rect(80f, 80f, 340f, 260f);
+        private Rect _window = new Rect(80f, 80f, 340f, 338f);
         private bool _open;
         private bool _stylesReady;
         private GUIStyle? _label;
@@ -70,6 +70,15 @@ namespace RDA
             y += 26f;
             ScopeDraw.Fill(new Rect(pad, y, w, 2f), ScopeDraw.CyanAccent * new Color(1f, 1f, 1f, 0.55f));
             y += 12f;
+
+            if (GUI.Button(new Rect(pad, y, w, 26f),
+                Config.PreferCockpitMfd.Value ? "Display: cockpit MFD (when available)" : "Display: popout", _button!))
+                Config.PreferCockpitMfd.Value = !Config.PreferCockpitMfd.Value;
+            y += 30f;
+            if (GUI.Button(new Rect(pad, y, w, 26f),
+                Config.KeepPopoutVisible.Value ? "Enlarged popout: also visible" : "Enlarged popout: automatic fallback", _button!))
+                Config.KeepPopoutVisible.Value = !Config.KeepPopoutVisible.Value;
+            y += 34f;
 
             // Position X
             float wx = Config.WindowX.Value;

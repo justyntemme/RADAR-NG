@@ -13,11 +13,11 @@ namespace RDA
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.iallemmege.RDA";
-        public const string DisplayName = "Oritasy's RADAR";
+        public const string DisplayName = "RADAR-NG";
         public const string BiaRuntimeGuid = "bia.runtime";
         // BepInEx parses this value as SemVer; keep the brand suffix in DisplayVersion.
-        public const string Version = "0.0.10";
-        public const string DisplayVersion = "0.0.10T";
+        public const string Version = "0.1.0";
+        public const string DisplayVersion = "0.1.0-NG";
 
         /// <summary>Full expansion for README / log only — never shown on the GUI chrome.</summary>
         public const string FullExpansion = "Realtime Aerial Detection And Ranging (R.A.D.A.R.)";
@@ -27,6 +27,7 @@ namespace RDA
         private static readonly System.Action<string> PerformanceLog = Log.Info;
         private Harmony? _harmony;
         private RadarGui? _gui;
+        private CockpitMfd? _cockpitMfd;
         private ContactProvider? _contacts;
         private ModeState? _modes;
         private RwrPanel? _rwr;
@@ -57,6 +58,7 @@ namespace RDA
             _rwr = new RwrPanel();
             _contacts = new ContactProvider(_modes, _rwr);
             _gui = new RadarGui(_modes, _contacts, _rwr);
+            _cockpitMfd = new CockpitMfd(_contacts, _modes, _rwr);
             _settings = new SettingsMenu();
 
             // Heavy Harmony deferred to Start (one/two frames) so Oritasy / OritasyHud finish Awake first.
@@ -337,6 +339,8 @@ namespace RDA
             return Input.GetKeyDown(alpha) || Input.GetKeyDown(keypad);
         }
 
+        private void LateUpdate() => _cockpitMfd?.Tick();
+
         private void OnGUI()
         {
             long drawStarted = PerformanceStats.Begin();
@@ -355,7 +359,7 @@ namespace RDA
 
                 bool show = RDA.Config.ShowWindow.Value;
                 bool drawHud = show && _contacts != null && _contacts.ShouldDrawHud;
-                if (drawHud && _gui != null)
+                if (drawHud && _gui != null && (RDA.Config.KeepPopoutVisible.Value || _cockpitMfd?.Visible != true))
                 {
                     _gui.Draw();
                     if (Time.unscaledTime >= _nextWindowPersist)
@@ -403,6 +407,7 @@ namespace RDA
 
         private void OnDestroy()
         {
+            _cockpitMfd?.Dispose();
             HarmonyHooks.ReleaseLocalFeed();
             if (_harmony != null)
             {

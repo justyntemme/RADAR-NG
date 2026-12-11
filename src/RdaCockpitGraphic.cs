@@ -1,0 +1,191 @@
+using System;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace RDA
+{
+    // One retained Unity UI mesh, rebuilt only when CockpitMfd requests a refresh.
+    // No IMGUI capture, browser, additional camera, scene scan or per-frame texture upload.
+    internal sealed class RdaCockpitGraphic : MaskableGraphic
+    {
+        private ContactProvider? _contacts;
+        private ModeState? _modes;
+        private RwrPanel? _rwr;
+        internal bool Failed { get; private set; }
+
+        internal void Initialize(ContactProvider contacts, ModeState modes, RwrPanel rwr)
+        { _contacts = contacts; _modes = modes; _rwr = rwr; }
+
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            if (_contacts == null || _modes == null || _rwr == null || Failed) return;
+            long started = PerformanceStats.Begin();
+            try { Plot(vh); }
+            catch (Exception ex)
+            {
+                vh.Clear();
+                Failed = true;
+                Log.Warn("Cockpit radar draw failed; popout will resume: " + ex.Message);
+            }
+            finally { PerformanceStats.End(PerfPhase.CockpitMesh, started); }
+        }
+
+        private void Plot(VertexHelper vh)
+        {
+            Rect area = rectTransform.rect;
+            bool withRwr = Config.ShowRwr.Value;
+            float mainWidth = area.width * (withRwr ? .74f : 1f);
+            Vector2 center = new Vector2(area.xMin + mainWidth * .5f, area.center.y);
+            float radius = Mathf.Min(mainWidth, area.height) * .46f;
+            if (radius < 1f) return;
+            Color grid = new Color(.08f, .48f, .22f, 1f);
+            Color bright = ScopeDraw.Phosphor;
+            float range = Mathf.Max(100f, _modes!.DisplayRangeKm() * 1000f);
+            float half = Mathf.Max(1f, _contacts!.EffectiveHalfFovDeg());
+            bool ag = _modes.Mode == RadarMode.Acm && !_modes.Locked;
+            bool north = Config.NorthUp.Value;
+            bool scanning = _contacts.EngineRunning && _contacts.RadarPowered && _modes.Mode != RadarMode.Standby;
+
+            if (ag)
+            {
+                Box(vh, center, radius, grid);
+                for (int i = 1; i < 4; i++)
+                {
+                    float y = center.y - radius + radius * .5f * i;
+                    Line(vh, new Vector2(center.x - radius, y), new Vector2(center.x + radius, y), grid);
+                }
+                if (scanning)
+                {
+                    float x = center.x + Mathf.Clamp(_modes.ScanAzimuthDeg / half, -1f, 1f) * radius;
+                    Line(vh, new Vector2(x, center.y - radius), new Vector2(x, center.y + radius), bright);
+                }
+            }
+            else
+            {
+                for (int i = 1; i <= 4; i++) Ring(vh, center, radius * i / 4f, grid);
+                Line(vh, center - new Vector2(radius, 0), center + new Vector2(radius, 0), grid);
+                Line(vh, center - new Vector2(0, radius), center + new Vector2(0, radius), grid);
+                float heading = north ? _contacts.OwnshipHeadingDeg : 0;
+                float coneCenter = heading + _modes.EffectiveScanCenterAzimuthDeg();
+                if (scanning)
+                {
+                    Line(vh, center, Polar(center, radius, coneCenter - half), grid);
+                    Line(vh, center, Polar(center, radius, coneCenter + half), grid);
+                    Line(vh, center, Polar(center, radius, coneCenter + _modes.ScanAzimuthDeg), bright);
+                }
+                Vector2 nose = Polar(center, 5f, heading);
+                Line(vh, nose, Polar(center, 4f, heading + 135), bright, 1.4f);
+                Line(vh, nose, Polar(center, 4f, heading - 135), bright, 1.4f);
+            }
+
+            int drawn = 0;
+            foreach (RadarContact contact in _contacts.Contacts)
+            {
+                bool locked = contact.Locked || _modes.IsLockedContact(contact.Id);
+                if (_contacts.IsOwnshipOrCrewContact(contact) || (contact.PdAspectDimmed && !locked)) continue;
+                if (_modes.Mode == RadarMode.Standby && !contact.FromDatalink) continue;
+                Vector2 point;
+                if (ag)
+                {
+                    if (contact.Kind == ContactKind.Air || contact.Kind == ContactKind.Missile ||
+                        !_contacts.PassesAcmAltitudeGate(contact)) continue;
+                    float bearing = ContactProvider.Normalize180(contact.AzimuthDeg - _modes.EffectiveScanCenterAzimuthDeg());
+                    if (Mathf.Abs(bearing) > half || contact.RangeMeters < 0 || contact.RangeMeters > range) continue;
+                    point = center + new Vector2(bearing / half, 2f * contact.RangeMeters / range - 1f) * radius;
+                }
+                else
+                {
+                    if (!CockpitScopeMath.Ppi(contact.RangeMeters, range,
+                        north ? contact.AbsoluteBearingDeg : contact.AzimuthDeg, out float x, out float y)) continue;
+                    point = center + new Vector2(x, y) * radius;
+                }
+                Color tint = locked ? Config.LockColor : contact.Iff switch
+                {
+                    IffRelation.Foe => Config.FoeColor,
+                    IffRelation.Friend => Config.FriendColor,
+                    IffRelation.Neutral => Config.NeutralColor,
+                    _ => Config.UnknownColor
+                };
+                if (contact.PositionQuality != PositionQuality.Fresh || contact.PdAspectDimmed) tint *= .5f;
+                tint.a = 1f;
+                if (locked) Diamond(vh, point, 4f, tint);
+                else if (contact.FromDatalink) Box(vh, point, 2.5f, tint);
+                else if (contact.Kind == ContactKind.Missile) Diamond(vh, point, 2.5f, tint);
+                else Quad(vh, point - Vector2.one * 2f, point + Vector2.one * 2f, tint);
+                if (++drawn >= 256) break;
+            }
+
+            if (withRwr)
+            {
+                float split = area.xMin + mainWidth;
+                Line(vh, new Vector2(split, area.yMin), new Vector2(split, area.yMax), grid);
+                Vector2 rwCenter = new Vector2((split + area.xMax) * .5f, area.center.y);
+                float rwRadius = Mathf.Min((area.xMax - split) * .44f, area.height * .35f);
+                Ring(vh, rwCenter, rwRadius, grid);
+                Line(vh, rwCenter, rwCenter + new Vector2(0, rwRadius), grid);
+                foreach (RwrThreat threat in _rwr!.Threats)
+                {
+                    if (threat.Flash && ((int)(Time.unscaledTime * 3f) & 1) != 0) continue;
+                    Vector2 point = Polar(rwCenter, rwRadius * .76f, threat.BearingDeg);
+                    Color tint = threat.Kind == RwrKind.Missile ? Color.yellow :
+                        threat.Kind == RwrKind.Lock ? Config.FoeColor : bright;
+                    if (threat.Kind == RwrKind.Lock || threat.Kind == RwrKind.Missile) Diamond(vh, point, 3f, tint);
+                    else Box(vh, point, 2f, tint);
+                }
+            }
+        }
+
+        private static Vector2 Polar(Vector2 center, float radius, float degrees)
+        {
+            float angle = degrees * Mathf.Deg2Rad;
+            return center + new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * radius;
+        }
+
+        private static void Ring(VertexHelper vh, Vector2 center, float radius, Color color)
+        {
+            Vector2 last = Polar(center, radius, 0);
+            for (int i = 1; i <= 64; i++)
+            {
+                Vector2 next = Polar(center, radius, i * 360f / 64);
+                Line(vh, last, next, color);
+                last = next;
+            }
+        }
+
+        private static void Box(VertexHelper vh, Vector2 center, float radius, Color color)
+        {
+            Vector2 a = center + new Vector2(-radius, -radius), b = center + new Vector2(radius, -radius);
+            Vector2 c = center + new Vector2(radius, radius), d = center + new Vector2(-radius, radius);
+            Line(vh, a, b, color); Line(vh, b, c, color); Line(vh, c, d, color); Line(vh, d, a, color);
+        }
+
+        private static void Diamond(VertexHelper vh, Vector2 center, float radius, Color color)
+        {
+            Vector2 a = center + new Vector2(0, radius), b = center + new Vector2(radius, 0);
+            Vector2 c = center + new Vector2(0, -radius), d = center + new Vector2(-radius, 0);
+            Line(vh, a, b, color); Line(vh, b, c, color); Line(vh, c, d, color); Line(vh, d, a, color);
+        }
+
+        private static void Quad(VertexHelper vh, Vector2 min, Vector2 max, Color color)
+        {
+            int n = vh.currentVertCount;
+            vh.AddVert(min, color, Vector2.zero);
+            vh.AddVert(new Vector2(min.x, max.y), color, Vector2.zero);
+            vh.AddVert(max, color, Vector2.zero);
+            vh.AddVert(new Vector2(max.x, min.y), color, Vector2.zero);
+            vh.AddTriangle(n, n + 1, n + 2); vh.AddTriangle(n + 2, n + 3, n);
+        }
+
+        private static void Line(VertexHelper vh, Vector2 a, Vector2 b, Color color, float width = 1f)
+        {
+            Vector2 delta = b - a;
+            if (delta.sqrMagnitude < .00001f) return;
+            Vector2 normal = new Vector2(-delta.y, delta.x).normalized * (width * .5f);
+            int n = vh.currentVertCount;
+            vh.AddVert(a - normal, color, Vector2.zero); vh.AddVert(a + normal, color, Vector2.zero);
+            vh.AddVert(b + normal, color, Vector2.zero); vh.AddVert(b - normal, color, Vector2.zero);
+            vh.AddTriangle(n, n + 1, n + 2); vh.AddTriangle(n + 2, n + 3, n);
+        }
+    }
+}

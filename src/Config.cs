@@ -21,6 +21,9 @@ namespace RDA
         internal static ConfigEntry<KeyboardShortcut> CycleAcmDesignateHotkey = null!;
         internal static ConfigEntry<KeyboardShortcut> SettingsHotkey = null!;
         internal static ConfigEntry<bool> ShowWindow = null!;
+        internal static ConfigEntry<bool> PreferCockpitMfd = null!;
+        internal static ConfigEntry<bool> KeepPopoutVisible = null!;
+        internal static ConfigEntry<float> CockpitRefreshHz = null!;
         internal static ConfigEntry<string> HudGateMode = null!;
         internal static ConfigEntry<bool> ForceShowHud = null!;
         internal static ConfigEntry<int> GuiDepth = null!;
@@ -111,7 +114,7 @@ namespace RDA
             CycleAcmDesignateHotkey = file.Bind("Hotkeys", "CycleAcmDesignate", new KeyboardShortcut(KeyCode.R), "R: cycle vanilla WeaponManager.targetList (primary=[0]) so missiles guide; ACM may AddTargetList designate when list empty. Syncs LK/TRK.");
             SettingsHotkey = file.Bind("Hotkeys", "Settings", new KeyboardShortcut(KeyCode.Slash), "Open/close Oritasy-style RADAR settings (window position + opacity). Default `/`.");
 
-            ShowWindow = file.Bind("Display", "ShowWindow", true, "Start with the overlay visible.");
+            ShowWindow = file.Bind("Display", "ShowWindow", true, "Show radar on the selected cockpit/popout display.");
             HudGateMode = file.Bind("Display", "HudGateMode", "AircraftPresent",
                 new ConfigDescription(
                     "When to draw the MFD: Seated (full HasEjected/seat gate) | AircraftPresent (show when local aircraft resolves; hide only if HasEjected==true or destroyed) | AlwaysWhenToggled (draw whenever ShowWindow — hangar/menu debug / Oritasy conflict bypass).",
@@ -123,6 +126,12 @@ namespace RDA
                     "IMGUI GUI.depth for RDA OnGUI (lower = drawn later / on top). Default -1000 draws above most IMGUI mods including BIAMfd / YukikazeHud; raise toward 0 if RDA covers BIA MFD.",
                     new AcceptableValueRange<int>(-10000, 10000)));
             NorthUp = file.Bind("Display", "NorthUp", false, "If false, the PPI is heading-up.");
+            PreferCockpitMfd = file.Bind("Display", "PreferCockpitMfd", true,
+                "Show radar on the local aircraft's native radar MFD when its panel is available; otherwise retain the popout.");
+            KeepPopoutVisible = file.Bind("Display", "KeepPopoutVisible", false,
+                "Keep the enlarged popout visible alongside the cockpit radar page.");
+            CockpitRefreshHz = file.Bind("Display", "CockpitRefreshHz", 15f,
+                new ConfigDescription("Maximum cockpit page refresh rate; consumes cached contacts, not extra radar scans.", new AcceptableValueRange<float>(5f, 30f)));
             ShowRwr = file.Bind("Display", "ShowRwr", true, "Draw the RWR panel beside the PPI.");
             ShowGunFunnel = file.Bind("Display", "ShowGunFunnel", true, "Draw Su-27-style LCOS gun funnel (tapering diamonds/chevrons + gravity drop) when gun + solution exists.");
             ShowWorldTrkLabel = file.Bind("Display", "ShowWorldTrkLabel", true, "Draw red TRK label above the locked target in the 3D world (screen overlay, not MFD).");
@@ -194,8 +203,8 @@ namespace RDA
 
             FriendlyDisplayRangeKm = file.Bind("Radar", "FriendlyDisplayRangeKm", 10f,
                 new ConfigDescription("Friendly contacts: only show / designate if within this range (km). Applies PPI/ACM/TWS/datalink.", new AcceptableValueRange<float>(1f, 200f)));
-            AirDisplayRangeKm = file.Bind("Radar", "AirDisplayRangeKm", 20f,
-                new ConfigDescription("Air contacts (空军): only show / designate if within this range (km). Applies PPI/ACM/TWS/datalink.", new AcceptableValueRange<float>(1f, 400f)));
+            AirDisplayRangeKm = file.Bind("Radar", "AirDisplayRangeKm", 0f,
+                new ConfigDescription("Optional shorter air-contact display filter in km. Zero follows the selected scope range without an extra cap. Does not increase sensor detection range.", new AcceptableValueRange<float>(0f, 400f)));
 
             ShowRadarClutter = file.Bind("Display", "ShowRadarClutter", true,
                 "Draw realistic PPI/ACM ground clutter, scan noise, and radial grain (visual only — never lockable contacts).");

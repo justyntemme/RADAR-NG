@@ -5,7 +5,7 @@ using System.Text;
 
 namespace RDA
 {
-    internal enum PerfPhase { DetectionCallback, Ingestion, ContactRefresh, Drawing, RadarWarning, Count }
+    internal enum PerfPhase { DetectionCallback, Ingestion, ContactRefresh, Drawing, RadarWarning, CockpitUpdate, CockpitMesh, Count }
     internal enum PerfCount { DetectionCallbacks, LocalDetections, RejectedDetections, QueuedDetections,
         DuplicateQueued, QueueOverflow, DuplicateRefresh, ContactsBuilt, WarningEvents, Count }
 

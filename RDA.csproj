@@ -8,11 +8,11 @@
     <AssemblyName>RDA</AssemblyName>
     <RootNamespace>RDA</RootNamespace>
     <!-- BepInEx receives numeric SemVer from Plugin.Version; the brand tag is DisplayVersion. -->
-    <Version>0.0.10</Version>
-    <AssemblyVersion>0.0.10.0</AssemblyVersion>
-    <FileVersion>0.0.10.0</FileVersion>
-    <InformationalVersion>0.0.10T</InformationalVersion>
-    <Product>Oritasy's RADAR</Product>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <InformationalVersion>0.1.0-NG</InformationalVersion>
+    <Product>RADAR-NG</Product>
     <Authors>iallemmege</Authors>
     <Description>Oritasy's RADAR — Realtime Aerial Detection And Ranging (R.A.D.A.R.). Independent BepInEx 5 PPI overlay for Nuclear Option.</Description>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -77,6 +77,14 @@
     </Reference>
     <Reference Include="UnityEngine.PhysicsModule" Condition="Exists('$(GameManaged)\UnityEngine.PhysicsModule.dll')">
       <HintPath>$(GameManaged)\UnityEngine.PhysicsModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(GameManaged)/UnityEngine.UIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>$(GameManaged)/UnityEngine.UI.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <!-- Optional compile-time peek only. Runtime access is reflection. -->

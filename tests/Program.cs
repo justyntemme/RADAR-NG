@@ -99,6 +99,19 @@ internal static class Program
         PerformanceStats.Tick(false, 21, 10, .01, "test", lines.Add);
         PerformanceStats.Tick(false, 99, 10, .01, "test", lines.Add);
         Check(lines.Count == 2 && PerformanceStats.Begin() == 0, "Disabling diagnostics stops logging and timing");
+        Check(CockpitScopeMath.AirWithinFilter(75000, 0), "Default air filter has no hidden 20km cap");
+        Check(!CockpitScopeMath.AirWithinFilter(21000, 20), "Explicit shorter air filter still works");
+        Check(CockpitScopeMath.AirWithinFilter(20000, 20), "Explicit filter includes its boundary");
+        Check(CockpitScopeMath.Ppi(40000, 80000, 0, out float x, out float y) && Math.Abs(x) < .0001 && Math.Abs(y - .5) < .0001,
+            "Forward target plots upward at half range");
+        Check(CockpitScopeMath.Ppi(40000, 80000, 90, out x, out y) && Math.Abs(x - .5) < .0001 && Math.Abs(y) < .0001,
+            "Right target plots right at half range");
+        Check(CockpitScopeMath.Ppi(80000, 80000, -90, out x, out y) && Math.Abs(x + 1) < .0001,
+            "Left target at maximum range reaches outer ring");
+        Check(!CockpitScopeMath.Ppi(81000, 80000, 0, out x, out y), "Out-of-range target is not moved onto the edge");
+        Check(!CockpitScopeMath.Ppi(float.NaN, 80000, 0, out x, out y) &&
+            !CockpitScopeMath.Ppi(10, 0, 0, out x, out y) &&
+            !CockpitScopeMath.Ppi(10, 100, float.PositiveInfinity, out x, out y), "Invalid geometry cannot enter cockpit mesh");
         Console.WriteLine($"PASS: {_checks} regression checks (including 10,000 repeated callbacks).");
     }
 }
