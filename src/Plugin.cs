@@ -150,6 +150,7 @@ namespace RDA
                 _contacts?.InMission == true ? "mission" : "menu", PerformanceLog);
             try
             {
+                RadarDiagnostics.Tick(_contacts, _modes);
                 if (RDA.Config.ToggleHotkey.Value.IsDown())
                 {
                     RDA.Config.ShowWindow.Value = !RDA.Config.ShowWindow.Value;

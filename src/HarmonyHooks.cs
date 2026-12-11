@@ -31,6 +31,7 @@ namespace RDA
             {
                 GameReflect.EnsureDiscovered();
                 PatchConfirmedDetections(harmony, rwr, contacts);
+                if (Config.PerformanceDiagnostics.Value) PatchRadarDiagnostics(harmony);
 
                 // Prefix: skip vanilla scan/UI updates for local player only when DisableVanillaRadar.
                 PatchVanillaSkipPrefix(harmony, GameReflect.TacScreen, "ScanRadar");
@@ -304,6 +305,38 @@ namespace RDA
 
         internal static void SyncLocalAircraft(object? aircraft) => _localFeed?.SetOwner(aircraft);
         internal static bool IsLocalRadar(object? radar) => _localFeed?.OwnsRadar(radar) == true;
+
+        private static void PatchRadarDiagnostics(Harmony harmony)
+        {
+            try
+            {
+                Type? radarReturn = GameReflect.FindType("IRadarReturn");
+                if (radarReturn == null) throw new MissingMemberException("IRadarReturn");
+                MethodInfo? method = GameReflect.Radar?.GetMethod("CanSeeRadarReturn",
+                    BindingFlags.Public | BindingFlags.Instance, null,
+                    new[] { radarReturn, typeof(float), typeof(float) }, null);
+                if (method == null || method.ReturnType != typeof(bool))
+                    throw new MissingMethodException("Radar.CanSeeRadarReturn(IRadarReturn,float,float)");
+                harmony.Patch(method, postfix: new HarmonyMethod(typeof(HarmonyHooks), nameof(RadarDiagnosticPostfix)));
+                Patched.Add("diagnostic:Radar.CanSeeRadarReturn");
+                Log.Info("Local radar check diagnostics enabled (counts only; no query ingestion).");
+            }
+            catch (Exception ex) { Log.Warn("Radar check diagnostics unavailable: " + ex.Message); }
+        }
+
+        private static void RadarDiagnosticPostfix(object __instance, object __0, float __1, float __2,
+            bool __result, bool __runOriginal)
+        {
+            if (!Config.PerformanceDiagnostics.Value ||
+                !ReferenceEquals(__instance, _contacts?.Radar) || !IsLocalRadar(__instance)) return;
+            // Observe the result only. A diagnostic failure must not affect native detection.
+            try
+            {
+                RadarDiagnostics.ObserveCheck(__1, __2, __result, __runOriginal,
+                    GameReflect.ReadFloat(__0, "RCS"), GameReflect.ReadFloat(__0, "ecmIntensity"));
+            }
+            catch { }
+        }
 
         internal static void ReleaseLocalFeed()
         {

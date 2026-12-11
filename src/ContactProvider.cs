@@ -1057,6 +1057,7 @@ namespace RDA
             }
             if (IsLocalPlayerUnit(unit) || GameReflect.IsClutterUnit(unit)) return;
             RadarContact contact = BuildContact(unit, source);
+            RadarDiagnostics.ObserveContact(contact.RangeMeters);
             PerformanceStats.Count(PerfCount.ContactsBuilt);
             if (contact.RangeMeters > 1f) _scratch.Add(contact);
         }
