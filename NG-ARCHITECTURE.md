@@ -23,7 +23,7 @@ layouts retain the overlay. In-game fit/readability is pending pilot verificatio
 
 1. Select a search region with antenna azimuth/elevation and display range.
 2. See individual measured returns, with own-radar and datalink information distinguishable.
-3. Move the DATA-hat cursor over the desired return. A preview bracket identifies the
+3. Move the throttle thumb-hat cursor over the desired return. A preview bracket identifies the
    exact contact a press will designate, including in a close formation.
 4. Tap to designate that contact; select additional tracks deliberately when supported.
 5. Maintain one explicit primary target for weapons/readouts. A new, closer contact never
@@ -76,7 +76,7 @@ display scale. Current RDA ties some acquisition gates to display range; audit a
 those concerns before adding cursor-driven range stepping or richer scan modes.
 
 **Cursor and hit testing.** Store cursor position in normalized scope coordinates. Map
-the DATA hat to a velocity with gentle acceleration; make sensitivity configurable.
+the chosen throttle thumb hat to a velocity with gentle acceleration; make sensitivity configurable.
 Hit-test only rendered, eligible returns within a small screen-space bracket. Maintain
 the preview identity until deliberate movement or disappearance changes it. For
 overlapping contacts, offer a magnified patch or explicit local cycling; never cycle
@@ -100,22 +100,30 @@ too: reconcile these changes without an Update loop fighting another plugin's ch
 
 ## Controls and focus
 
-Proposed for the later manual-targeting release, not applied to the current build:
+The pilot has selected a multiway thumb hat on the throttle quadrant for cursor slew.
+Do not repurpose the flight-stick DATA hat for cursor movement. The exact throttle hat
+and its device/button identifiers still need verification against current bindings.
+These are plans for the manual-targeting release, not changes to the current build.
 
 | Control | Radar-focused action |
 | --- | --- |
-| DATA hat | Slew acquisition cursor |
-| DATA center tap | Designate previewed return / make it primary |
-| DATA center hold | Undesignate primary |
-| Pinky + DATA directions | Antenna azimuth/elevation |
-| TARGET controls | Preserve existing MFD functions until conflict review |
+| Throttle thumb hat, directions | Slew acquisition cursor |
+| Chosen throttle hat center tap, if available and unassigned | Proposed: designate previewed return / make it primary |
+| Chosen throttle hat center hold, if suitable | Proposed: undesignate primary |
+| Flight-stick DATA hat | Preserve existing antenna steering and center reset/auto gestures |
+| Pinky + DATA | Preserve existing range, waveform, mode and visibility actions |
+| TARGET controls | Preserve existing MFD functions |
 
-One input router owns these actions. The old antenna-only adapter must not process the
-same DATA gesture simultaneously. Inputs are gated to local aircraft, unpaused gameplay
-and radar focus, and reset on focus loss. Cockpit and popout share focus and state rather
-than handling one press twice. Range/mode actions need a final binding audit because
-Pinky + DATA currently controls range/waveform/SRC-TWS. Do not silently drop those actions
-when introducing antenna steering on that modifier layer.
+Audit current game, adapter and virtual-controller bindings before assigning the throttle
+hat or designation buttons. A saved binding snapshot alone does not identify which physical
+thumb hat the pilot intends. Verify the physical control and live device IDs before applying
+bindings; if its center press is unavailable or occupied, choose a nearby unused button.
+
+One input router owns each new action; do not allow the same gesture to trigger both
+cursor movement and an existing game/plugin action. Inputs are gated to local aircraft,
+unpaused gameplay and radar focus, and reset on focus loss. Cockpit and popout share
+focus and state rather than handling one press twice. Preserve the current DATA-hat
+antenna adapter when introducing throttle cursor input.
 
 ## Delivery sequence and acceptance
 
