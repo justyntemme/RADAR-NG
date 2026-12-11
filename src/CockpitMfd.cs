@@ -139,7 +139,7 @@ namespace RDA
             _targetInfo!.text = primary == null ? (_modes.Locked ? "TRACK UNAVAILABLE" : "NO TARGET") :
                 Short(primary.Label) + "  " + (primary.RangeMeters / 1000f).ToString("0.0") + " km\n" +
                 "ALT " + primary.AltitudeMeters.ToString("0") + " m  AZ " + primary.AzimuthDeg.ToString("+0;-0;0");
-            string state = !_contacts.EngineRunning ? "ENGINE OFF" : !_contacts.RadarPowered ? "RADAR OFF" : "RADAR";
+            string state = _modes.Mode == RadarMode.Standby ? "RDA STBY" : NativeRadarAccess.Label(_contacts.RadarState);
             _status!.text = state + "  " + _contacts.Contacts.Count + "  DL " + _contacts.DatalinkCount +
                 (Config.ShowRwr.Value ? "  RWR " + _rwr.Threats.Count : "") +
                 (Config.AirDisplayRangeKm.Value > 0f ? "  AIR CAP " + Config.AirDisplayRangeKm.Value.ToString("0") : "");
