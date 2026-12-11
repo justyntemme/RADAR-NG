@@ -135,6 +135,27 @@ antenna adapter when introducing throttle cursor input.
 
 ## Delivery sequence and acceptance
 
+The next pilot-requested increment is sensor-based hostile marker visibility, ahead of
+the antenna tape. `Contacts.SensorBasedMarkers` defaults on and also appears in the `/`
+settings menu; off restores native/assisted presentation. It applies to every mission.
+Own-aircraft radar or visual confirmations authorize a marker for a configurable short
+memory interval (six seconds by default, to bridge native four-second radar scans).
+Fresh native faction datalink also authorizes it, including beyond own-radar range.
+Native HUD markers/selection and RDA's world TRK label use the same eligibility rule.
+Selection alone cannot create or refresh an MFD measurement. Strict mode relies on
+native sensor reporting instead of rebroadcasting selected/display contacts into HQ.
+Display scale can extend beyond own-radar range so distant valid datalink reports can
+be viewed. This does not extend native detection or guidance. Friendly icons are retained.
+
+Acceptance: no source means no hostile marker or new native selection; local radar,
+visual observation or fresh datalink permits it; expired evidence hides it; a valid
+96 km datalink contact can be plotted at 160 km scale; disabling the option restores
+native behavior. Confirm these across aircraft switches and respawns. Other mods may
+draw their own independent overlays, so validate coexistence rather than assuming that
+filtering the native HUD suppresses every third-party drawing path. The native HQ
+database does not record who authored a report: external mods or missions that explicitly
+refresh it are indistinguishable from native faction reports in this first increment.
+
 1. **Current display delivery:** validate the F-22E center screen, adjacent instruments,
    target/camera interaction, visibility toggle, popout fallback, respawn cleanup and
    frame time. Check a genuine radar return beyond 20 km at a larger selected scale.

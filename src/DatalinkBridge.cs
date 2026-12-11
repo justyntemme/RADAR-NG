@@ -112,7 +112,8 @@ namespace RDA
                 float coastSec = Mathf.Max(freshSec, Config.DatalinkCoastSec.Value);
                 float maxAge = Mathf.Max(coastSec, Config.DatalinkMaxAgeSec.Value);
                 float noiseBase = Mathf.Max(0f, Config.DatalinkPositionNoiseMeters.Value);
-                float now = Time.time;
+                // Native TrackingInfo.lastSpottedTime uses the level clock.
+                float now = Time.timeSinceLevelLoad;
                 int selfId = GameReflect.IdOf(player);
                 object? playerHq = hq;
 
@@ -168,6 +169,7 @@ namespace RDA
             }
 
             object? unit = TryGetUnit(info, infoType);
+            if (!SensorVisibility.Allowed(unit)) return false;
             int id = ReadTrackId(info, infoType, unit);
             if (id == 0 || id == selfId)
             {
@@ -380,7 +382,9 @@ namespace RDA
         /// </summary>
         internal static void ContributeTracks(object? hq, IReadOnlyList<RadarContact> contacts)
         {
-            if (hq == null || !Config.ContributeToDatalink.Value)
+            // Native detectors already publish genuine reports. Re-broadcasting
+            // display/selection contacts in strict mode would refresh our own evidence.
+            if (hq == null || !Config.ContributeToDatalink.Value || SensorVisibility.Active)
             {
                 return;
             }
@@ -721,7 +725,8 @@ namespace RDA
             float t = ToFloat(spotted);
             if (!float.IsNaN(t))
             {
-                // Prefer Time.time-compatible values; also tolerate Time.realtimeSinceStartup.
+                // Native timestamps use level time; retain the compatibility fallback
+                // for non-native report types exposing an unscaled timestamp.
                 float age = now - t;
                 if (age < -1f)
                 {

@@ -23,6 +23,7 @@ namespace RDA
         private readonly object _extraGate = new object();
         private readonly DetectionBatch _extra = new DetectionBatch();
         private readonly List<object> _detectedBatch = new List<object>(64);
+        private readonly List<object> _sensorBatch = new List<object>(64);
         private readonly HashSet<int> _refreshIds = new HashSet<int>();
 
         private NativeRadarAccess? _nativeRadar;
@@ -474,7 +475,7 @@ namespace RDA
             _display.Clear();
             for (int i = 0; i < _contacts.Count; i++)
             {
-                _display.Add(_contacts[i]);
+                if (SensorVisibility.Allowed(_contacts[i].Raw)) _display.Add(_contacts[i]);
             }
         }
 
@@ -1038,6 +1039,12 @@ namespace RDA
             lock (_extraGate) _extra.DrainTo(_detectedBatch);
             foreach (object raw in _detectedBatch) AddConfirmedContact(raw, "local-radar-event");
             _detectedBatch.Clear();
+            if (SensorVisibility.Active)
+            {
+                SensorVisibility.CopyLocalContacts(_sensorBatch);
+                foreach (object raw in _sensorBatch) AddConfirmedContact(raw, "local-sensor");
+                _sensorBatch.Clear();
+            }
 
             if (!_loggedTrackSource && _scratch.Count > 0)
             {
@@ -1050,13 +1057,14 @@ namespace RDA
         private void AddConfirmedContact(object unit, string source)
         {
             if (unit is UnityEngine.Object obj && obj == null) return;
+            if (SensorVisibility.Active && !SensorVisibility.LocallyDetected(unit)) return;
             if (!_refreshIds.Add(GameReflect.IdOf(unit)))
             {
                 PerformanceStats.Count(PerfCount.DuplicateRefresh);
                 return;
             }
             if (IsLocalPlayerUnit(unit) || GameReflect.IsClutterUnit(unit)) return;
-            RadarContact contact = BuildContact(unit, source);
+            RadarContact contact = BuildContact(unit, SensorVisibility.Active ? "local-sensor" : source);
             RadarDiagnostics.ObserveContact(contact.RangeMeters);
             PerformanceStats.Count(PerfCount.ContactsBuilt);
             if (contact.RangeMeters > 1f) _scratch.Add(contact);
@@ -2170,6 +2178,8 @@ namespace RDA
                         continue;
                     }
 
+                    if (!SensorVisibility.Allowed(candidate)) continue;
+
                     units.Add(candidate);
                 }
             }
@@ -2211,6 +2221,9 @@ namespace RDA
                 RadarContact? existing = FindById(id);
                 if (existing == null)
                 {
+                    // Selection is not a measurement. A valid off-scale target may
+                    // stay selected natively without becoming a fabricated MFD return.
+                    if (SensorVisibility.Active) continue;
                     existing = BuildContact(unit, "vanilla-targetList");
                     existing.Locked = true;
                     existing.Tracked = true;
@@ -2218,7 +2231,10 @@ namespace RDA
                 }
                 else
                 {
-                    RadarContact refreshed = BuildContact(unit, existing.Source ?? "vanilla-targetList");
+                    // Preserve sensor/report coordinates; never refresh a datalink
+                    // report from an unobserved unit merely because it is selected.
+                    RadarContact refreshed = SensorVisibility.Active ? existing :
+                        BuildContact(unit, existing.Source ?? "vanilla-targetList");
                     refreshed.Locked = true;
                     refreshed.Tracked = true;
                     refreshed.FromDatalink = existing.FromDatalink;
@@ -2244,7 +2260,7 @@ namespace RDA
                 displayContact = FindById(displayId);
             }
 
-            LockedUnitRaw = displayUnit;
+            LockedUnitRaw = SensorVisibility.Active && displayContact == null ? null : displayUnit;
             if (displayContact != null)
             {
                 LockedUnitWorldPos = displayContact.WorldPosition;

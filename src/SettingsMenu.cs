@@ -9,7 +9,7 @@ namespace RDA
     internal sealed class SettingsMenu
     {
         private const int WindowId = 0x00524442; // 'RDB'
-        private Rect _window = new Rect(80f, 80f, 340f, 338f);
+        private Rect _window = new Rect(80f, 80f, 340f, 372f);
         private bool _open;
         private bool _stylesReady;
         private GUIStyle? _label;
@@ -78,6 +78,11 @@ namespace RDA
             if (GUI.Button(new Rect(pad, y, w, 26f),
                 Config.KeepPopoutVisible.Value ? "Enlarged popout: also visible" : "Enlarged popout: automatic fallback", _button!))
                 Config.KeepPopoutVisible.Value = !Config.KeepPopoutVisible.Value;
+            y += 34f;
+
+            if (GUI.Button(new Rect(pad, y, w, 26f),
+                Config.SensorBasedMarkers.Value ? "Contacts: sensor-confirmed" : "Contacts: native / assisted", _button!))
+                Config.SensorBasedMarkers.Value = !Config.SensorBasedMarkers.Value;
             y += 34f;
 
             // Position X

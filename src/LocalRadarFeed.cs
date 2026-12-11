@@ -28,8 +28,11 @@ namespace RDA
             _warn = warn;
         }
 
-        internal bool OwnsRadar(object? detector) => _owner != null && detector != null &&
-            _radarType.IsInstanceOfType(detector) && ReferenceEquals(_attachedUnit.GetValue(detector), _owner);
+        internal bool OwnsDetector(object? detector) => _owner != null && detector != null &&
+            _attachedUnit.DeclaringType!.IsInstanceOfType(detector) &&
+            ReferenceEquals(_attachedUnit.GetValue(detector), _owner);
+        internal bool OwnsRadar(object? detector) => detector != null &&
+            _radarType.IsInstanceOfType(detector) && OwnsDetector(detector);
 
         internal void Detect(object detector, object? target, bool originalRan)
         {

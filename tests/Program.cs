@@ -36,6 +36,9 @@ internal static class Program
         Check(detections.Count == 1 && ReferenceEquals(detections[0], target), "Accept confirmed local radar detection");
         Check(feed.OwnsRadar(new FakeRadar(a)), "Accept another radar attached to same local aircraft");
         Check(!feed.OwnsRadar(foreign), "Never infer ownership from scene hierarchy");
+        Check(feed.OwnsDetector(new FakeDetector(a)) && !feed.OwnsDetector(new FakeDetector(b)),
+            "Visibility accepts own visual sensor ownership without accepting a foreign sensor");
+        Check(!feed.OwnsDetector(new object()), "Unrelated objects are not local detectors");
 
         feed.SetOwner(a);
         Check(a.Subscribers == 1, "Repeated sync does not duplicate event subscription");
@@ -132,6 +135,33 @@ internal static class Program
             "Optical detector is not reported as radar");
         FakeManager.Current = null;
         Check(native.GetLocalAircraft() == null, "Leaving aircraft does not retain an out-parameter reference");
+        var evidence = new SensorEvidenceLedger(2);
+        var seen = new object();
+        var unobserved = new object();
+        Check(!evidence.Contains(unobserved, 10, 6), "An arbitrary selection has no sensor evidence");
+        evidence.Remember(seen, 10, 6);
+        Check(evidence.Contains(seen, 15.9, 6), "Local observation survives between four-second radar scans");
+        Check(!evidence.Contains(seen, 16.1, 6), "Unrefreshed evidence expires");
+        evidence.Remember(seen, 17, 6);
+        Check(evidence.Contains(seen, 22, 6), "A new confirmed observation renews evidence");
+        var visible = new List<object>();
+        evidence.CopyFresh(visible, 24, 6);
+        Check(visible.Count == 0, "Expired evidence cannot be copied into the MFD feed");
+        evidence.Remember(unobserved, 24, 6);
+        evidence.Remember(target, 25, 6);
+        Check(evidence.Count == 2 && evidence.Contains(target, 25, 6), "Full ledger prunes expired entries before admitting a new contact");
+        evidence.Remember(new object(), 25, 6);
+        Check(evidence.Count == 2, "Evidence history has a fixed bound");
+        evidence.Clear();
+        Check(!evidence.Contains(target, 25, 6), "Aircraft/faction switch clears old evidence");
+        Check(!SensorEvidenceLedger.Fresh(10, 11, 6) && !SensorEvidenceLedger.Fresh(10, double.NaN, 6),
+            "Future or invalid timestamps cannot authorize a marker");
+        var identityEvidence = new SensorEvidenceLedger();
+        var equalA = new EqualObjects(); var equalB = new EqualObjects();
+        identityEvidence.Remember(equalA, 10, 6);
+        Check(!identityEvidence.Contains(equalB, 11, 6), "Equal-valued objects cannot inherit another unit's detection");
+        Check(CockpitScopeMath.Ppi(96000, 160000, 0, out x, out y) && Math.Abs(y - .6f) < .0001f,
+            "A valid 96km report fits on a 160km display without changing sensor range");
         Console.WriteLine($"PASS: {_checks} regression checks (including 10,000 repeated callbacks).");
     }
 }

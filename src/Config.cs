@@ -21,6 +21,8 @@ namespace RDA
         internal static ConfigEntry<KeyboardShortcut> CycleAcmDesignateHotkey = null!;
         internal static ConfigEntry<KeyboardShortcut> SettingsHotkey = null!;
         internal static ConfigEntry<bool> ShowWindow = null!;
+        internal static ConfigEntry<bool> SensorBasedMarkers = null!;
+        internal static ConfigEntry<float> SensorMemorySeconds = null!;
         internal static ConfigEntry<bool> PreferCockpitMfd = null!;
         internal static ConfigEntry<bool> KeepPopoutVisible = null!;
         internal static ConfigEntry<float> CockpitRefreshHz = null!;
@@ -133,6 +135,10 @@ namespace RDA
             CockpitRefreshHz = file.Bind("Display", "CockpitRefreshHz", 15f,
                 new ConfigDescription("Maximum cockpit page refresh rate; consumes cached contacts, not extra radar scans.", new AcceptableValueRange<float>(5f, 30f)));
             ShowRwr = file.Bind("Display", "ShowRwr", true, "Draw the RWR panel beside the PPI.");
+            SensorBasedMarkers = file.Bind("Contacts", "SensorBasedMarkers", true,
+                "Require recent own-aircraft radar/visual detection or fresh native faction datalink for hostile HUD markers and selection. Selection alone cannot create an MFD contact. Applies in every mission; false restores native/legacy behavior.");
+            SensorMemorySeconds = file.Bind("Contacts", "SensorMemorySeconds", 6f,
+                new ConfigDescription("Seconds to retain local sensor evidence between native scans. Does not extend datalink freshness or radar range.", new AcceptableValueRange<float>(1f, 30f)));
             ShowGunFunnel = file.Bind("Display", "ShowGunFunnel", true, "Draw Su-27-style LCOS gun funnel (tapering diamonds/chevrons + gravity drop) when gun + solution exists.");
             ShowWorldTrkLabel = file.Bind("Display", "ShowWorldTrkLabel", true, "Draw red TRK label above the locked target in the 3D world (screen overlay, not MFD).");
             ShowWeaponEta = file.Bind("Display", "ShowWeaponEta", true, "Show locked-target weapon ETA / HIT|MARG|NO line on the STT lock strip.");

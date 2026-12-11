@@ -48,7 +48,7 @@ namespace RDA
             }
 
             // Never draw on ownship / clutter camera helpers
-            if (ReferenceEquals(unit, player) || GameReflect.IsClutterUnit(unit))
+            if (ReferenceEquals(unit, player) || GameReflect.IsClutterUnit(unit) || !SensorVisibility.Allowed(unit))
             {
                 ClearCache();
                 return;

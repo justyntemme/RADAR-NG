@@ -31,6 +31,7 @@ namespace RDA
             {
                 GameReflect.EnsureDiscovered();
                 PatchConfirmedDetections(harmony, rwr, contacts);
+                SensorVisibility.Apply(harmony);
                 if (Config.PerformanceDiagnostics.Value) PatchRadarDiagnostics(harmony);
 
                 // Prefix: skip vanilla scan/UI updates for local player only when DisableVanillaRadar.
@@ -299,12 +300,21 @@ namespace RDA
         // __0 avoids argument-name dependencies and __args array allocation.
         private static void ConfirmedDetectionPostfix(object __instance, object __0, bool __runOriginal)
         {
-            try { _localFeed?.Detect(__instance, __0, __runOriginal); }
+            try
+            {
+                SensorVisibility.Observe(__instance, __0, __runOriginal);
+                _localFeed?.Detect(__instance, __0, __runOriginal);
+            }
             catch (Exception ex) { Log.Debug("Confirmed radar callback: " + ex.Message); }
         }
 
-        internal static void SyncLocalAircraft(object? aircraft) => _localFeed?.SetOwner(aircraft);
+        internal static void SyncLocalAircraft(object? aircraft)
+        {
+            _localFeed?.SetOwner(aircraft);
+            SensorVisibility.SetOwner(aircraft);
+        }
         internal static bool IsLocalRadar(object? radar) => _localFeed?.OwnsRadar(radar) == true;
+        internal static bool IsLocalDetector(object? detector) => _localFeed?.OwnsDetector(detector) == true;
 
         private static void PatchRadarDiagnostics(Harmony harmony)
         {
@@ -340,6 +350,7 @@ namespace RDA
 
         internal static void ReleaseLocalFeed()
         {
+            SensorVisibility.SetOwner(null);
             _localFeed?.Dispose();
             _localFeed = null;
             _contacts = null;

@@ -268,6 +268,10 @@ namespace RDA
 
         internal float EffectiveMaxRangeKm()
         {
+            // A display scale is not a sensor capability. In sensor-confirmed mode,
+            // zooming out may expose a legitimate distant datalink report, but cannot
+            // manufacture an own-radar detection or extend native weapon guidance.
+            if (Config.SensorBasedMarkers.Value) return 400f;
             ModeLimits limits = Limits;
             if (Mode == RadarMode.Standby)
             {
