@@ -9,7 +9,7 @@ namespace RDA
     internal sealed class SettingsMenu
     {
         private const int WindowId = 0x00524442; // 'RDB'
-        private Rect _window = new Rect(80f, 80f, 340f, 372f);
+        private Rect _window = new Rect(80f, 80f, 340f, 406f);
         private bool _open;
         private bool _stylesReady;
         private GUIStyle? _label;
@@ -83,6 +83,10 @@ namespace RDA
             if (GUI.Button(new Rect(pad, y, w, 26f),
                 Config.SensorBasedMarkers.Value ? "Contacts: sensor-confirmed" : "Contacts: native / assisted", _button!))
                 Config.SensorBasedMarkers.Value = !Config.SensorBasedMarkers.Value;
+            y += 34f;
+
+            if (GUI.Button(new Rect(pad, y, w, 26f), "NG throttle bindings / controls", _button!) && NgInput.Current != null)
+                NgInput.Current.Open = true;
             y += 34f;
 
             // Position X

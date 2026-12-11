@@ -175,10 +175,16 @@ namespace RDA
             _targetInfo!.text = primary == null ? (_modes.Locked ? "TRACK UNAVAILABLE" : "NO TARGET") :
                 Short(primary.Label) + "  " + (primary.RangeMeters / 1000f).ToString("0.0") + " km\n" +
                 "ALT " + primary.AltitudeMeters.ToString("0") + " m  AZ " + primary.AzimuthDeg.ToString("+0;-0;0");
+            if (NgConfig.Manual.Value && NgTargeting.Current != null) _targetInfo!.text = NgTargeting.Current.Readout;
             string state = _modes.Mode == RadarMode.Standby ? "RDA STBY" : NativeRadarAccess.Label(_contacts.RadarState);
             _status!.text = state + "  " + _contacts.Contacts.Count + "  DL " + _contacts.DatalinkCount +
                 (Config.ShowRwr.Value ? "  RWR " + _rwr.Threats.Count : "") +
+                (NgConfig.Manual.Value && NgTargeting.Current != null ? "  " + NgTargeting.Current.Status : "") +
                 (Config.AirDisplayRangeKm.Value > 0f ? "  AIR CAP " + Config.AirDisplayRangeKm.Value.ToString("0") : "");
+            if (NgConfig.Manual.Value && NgTargeting.Current != null)
+                _status!.text = state + " S" + NgTargeting.Current.SelectedCount + "/" + NgTargeting.Current.Limit +
+                    " D" + _contacts.DatalinkCount + " R" + _rwr.Threats.Count +
+                    (NgTargeting.Current.Focused ? "" : " CUR OFF");
         }
 
         private static string Short(string text) => text.Length <= 22 ? text : text.Substring(0, 21) + "~";

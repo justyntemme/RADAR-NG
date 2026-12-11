@@ -1,7 +1,43 @@
 # RADAR-NG: cockpit radar and deliberate target selection
 
-Status: design for the next feature stage. Cursor designation and the track store below
-are not implemented by the initial cockpit-display change.
+Status: the manual-targeting release implements measured track history, a shared cursor,
+nearby-return cycling, deliberate multiple designation, primary switching/removal,
+native-list reconciliation, a throttle binding screen, and the cockpit elevation tape.
+Build/regression validation passes; live pilot validation of this release is pending.
+See [NG-QUICKSTART.md](NG-QUICKSTART.md) for controls and the flight test sequence.
+
+The sensor model remains the native game's. This release does not implement War Thunder
+STT/seeker physics, new radar scan scheduling or native antenna steering. The DATA-hat
+antenna controls retain the RDA display/search-volume behavior; measured contacts are
+not erased when the display scan line passes away from them. Native radar activation,
+range, stealth, clutter, jamming, guidance and faction reporting remain authoritative.
+A selection is labeled SEL, not a claimed physical radar lock.
+
+Implementation details:
+- Native detection callbacks capture global position and velocity only at observation.
+  A bounded 1,024-entry store deduplicates and rejects old timestamps. Six-second local
+  marker memory is separate from default 4.5-second fresh/12-second track lifetime.
+  Coasting extrapolates the stored velocity; native datalink reports carry position only
+  and therefore coast stationary. Global positions survive floating-origin shifts.
+- OWN means an actual local detector confirmation (radar/visual). The shared native
+  callback does not reliably identify the modality, so it is not labeled radar-only.
+  DL means a fresh native HQ report; provenance beyond that is unavailable in the game.
+- Cursor hit testing and both display paths cap at the same first 256 eligible returns.
+  Selection never manufactures a detection. Old returns are hollow amber; new
+  designation requires a fresh, sensor-eligible contact.
+- Native AddTargetList/RemoveTargetList calls occur only on pilot actions and are read
+  back for confirmation. Adding/promoting preserves the other selected contacts.
+  Stable cycle order avoids alternating between only the first two targets.
+- Profile bounds and a configurable default limit of eight cap new NG selections;
+  unknown capacity-derived aircraft conservatively use four. These are designation
+  limits, not a claim about simultaneous missile channels. Native externally created
+  selections are respected rather than pruned to this limit.
+- The learn screen reads the exact MOZA throttle device and rejects controls already
+  mapped in native Rewired maps. No game input maps, registry settings or axes are
+  changed. Maintained panel switches are ignored during learning; only new presses
+  are captured. Peer-mod raw-button mappings still need pilot verification.
+- Track and cursor work has bounded aggregate counters/timers. No global scene scans
+  or radar query results are used to manufacture measurements.
 
 ## First delivery
 
@@ -111,13 +147,13 @@ too: reconcile these changes without an Update loop fighting another plugin's ch
 The pilot has selected a multiway thumb hat on the throttle quadrant for cursor slew.
 Do not repurpose the flight-stick DATA hat for cursor movement. The exact throttle hat
 and its device/button identifiers still need verification against current bindings.
-These are plans for the manual-targeting release, not changes to the current build.
+The binding screen implements these actions; physical thumb-hat identification is completed by the pilot using Learn.
 
 | Control | Radar-focused action |
 | --- | --- |
 | Throttle thumb hat, directions | Slew acquisition cursor |
-| Chosen throttle hat center tap, if available and unassigned | Proposed: designate previewed return / make it primary |
-| Chosen throttle hat center hold, if suitable | Proposed: undesignate primary |
+| Chosen throttle hat center tap, if available and unassigned | Designate previewed return / make it primary |
+| Chosen throttle hat center hold, if suitable | Undesignate primary |
 | Flight-stick DATA hat | Preserve existing antenna steering and center reset/auto gestures |
 | Pinky + DATA | Preserve existing range, waveform, mode and visibility actions |
 | TARGET controls | Preserve existing MFD functions |
@@ -135,8 +171,7 @@ antenna adapter when introducing throttle cursor input.
 
 ## Delivery sequence and acceptance
 
-The next pilot-requested increment is sensor-based hostile marker visibility, ahead of
-the antenna tape. `Contacts.SensorBasedMarkers` defaults on and also appears in the `/`
+The installed sensor-based hostile marker policy is retained alongside the antenna tape. `Contacts.SensorBasedMarkers` defaults on and also appears in the `/`
 settings menu; off restores native/assisted presentation. It applies to every mission.
 Own-aircraft radar or visual confirmations authorize a marker for a configurable short
 memory interval (six seconds by default, to bridge native four-second radar scans).

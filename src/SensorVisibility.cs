@@ -15,6 +15,7 @@ namespace RDA
         private static object? _owner, _hq;
         private static MemberHandle? _unitHq, _unitId, _database, _lastSpotted;
         private static bool _ready;
+        private static bool _markerStyleFailed;
         private static float _nextPrune;
         internal static bool Active => _ready && _owner != null && Config.SensorBasedMarkers.Value;
 
@@ -61,13 +62,20 @@ namespace RDA
             if (ReferenceEquals(owner, _owner) && ReferenceEquals(hq, _hq)) return;
             _owner = owner; _hq = hq;
             Local.Clear();
+            NgMeasurements.SetOwner(owner);
             _nextPrune = 0f;
         }
 
         internal static void Observe(object detector, object target, bool originalRan)
         {
-            if (!originalRan || !_ready || target == null || !HarmonyHooks.IsLocalDetector(detector)) return;
-            Local.Remember(target, Time.timeSinceLevelLoad, Config.SensorMemorySeconds.Value);
+            if (!originalRan || target == null || !HarmonyHooks.IsLocalDetector(detector)) return;
+            if (_ready) Local.Remember(target, Time.timeSinceLevelLoad, Config.SensorMemorySeconds.Value);
+            if (NgConfig.Manual.Value)
+            {
+                long started = PerformanceStats.Begin();
+                try { NgMeasurements.Observe(target); }
+                finally { PerformanceStats.End(PerfPhase.MeasurementRecord, started); }
+            }
         }
 
         internal static void CopyLocalContacts(List<object> into)
@@ -105,9 +113,22 @@ namespace RDA
             if (___image != null) ___image.enabled = false;
             return false;
         }
-        private static void MarkerPostfix(object ___unit, Behaviour ___image)
+        private static void MarkerPostfix(HUDUnitMarker __instance, object ___unit, Behaviour ___image)
         {
             if (!Allowed(___unit) && ___image != null) ___image.enabled = false;
+            if (!_markerStyleFailed && NgConfig.Manual.Value && NgTargeting.Current?.Active == true && Allowed(___unit))
+            {
+                try
+                {
+                    bool selected = NgTargeting.Current.IsSelected(GameReflect.IdOf(___unit));
+                    if (__instance.selected != selected)
+                    {
+                        if (selected) __instance.SelectMarker();
+                        else __instance.DeselectMarker();
+                    }
+                }
+                catch (Exception ex) { _markerStyleFailed = true; Log.Warn("Native selection styling unavailable: " + ex.Message); }
+            }
         }
         private static void ExclusionsPostfix(object __0, ref bool __result)
         { if (!Allowed(__0)) __result = true; }

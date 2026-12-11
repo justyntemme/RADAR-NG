@@ -49,7 +49,7 @@ namespace RDA
             Color bright = ScopeDraw.Phosphor;
             float range = Mathf.Max(100f, _modes!.DisplayRangeKm() * 1000f);
             float half = Mathf.Max(1f, _contacts!.EffectiveHalfFovDeg());
-            bool ag = _modes.Mode == RadarMode.Acm && !_modes.Locked;
+            bool ag = !NgConfig.Manual.Value && _modes.Mode == RadarMode.Acm && !_modes.Locked;
             bool north = Config.NorthUp.Value;
             bool scanning = _contacts.EngineRunning && _contacts.RadarPowered && _modes.Mode != RadarMode.Standby;
 
@@ -76,15 +76,38 @@ namespace RDA
                 float coneCenter = heading + _modes.EffectiveScanCenterAzimuthDeg();
                 if (scanning)
                 {
-                    Line(vh, center, Polar(center, radius, coneCenter - half), grid);
-                    Line(vh, center, Polar(center, radius, coneCenter + half), grid);
-                    Line(vh, center, Polar(center, radius, coneCenter + _modes.ScanAzimuthDeg), bright);
+                    float sensorRadius = NgConfig.Manual.Value ? radius * Mathf.Clamp01(_contacts.HardwareRangeMeters / range) : radius;
+                    Line(vh, center, Polar(center, sensorRadius, coneCenter - half), grid);
+                    Line(vh, center, Polar(center, sensorRadius, coneCenter + half), grid);
+                    Line(vh, center, Polar(center, sensorRadius, coneCenter + _modes.ScanAzimuthDeg), bright);
                 }
                 Vector2 nose = Polar(center, 5f, heading);
                 Line(vh, nose, Polar(center, 4f, heading + 135), bright, 1.4f);
                 Line(vh, nose, Polar(center, 4f, heading - 135), bright, 1.4f);
             }
 
+            NgTargeting? ng = NgConfig.Manual.Value ? NgTargeting.Current : null;
+            if (ng != null)
+            {
+                float tx = area.xMin + 5f;
+                Line(vh, new Vector2(tx, center.y-radius), new Vector2(tx,center.y+radius), grid);
+                for (int angle=-60; angle<=60; angle+=15)
+                {
+                    float y = center.y + angle / 60f * radius;
+                    Line(vh,new Vector2(tx-2,y),new Vector2(tx+2,y),grid);
+                }
+                float elY = center.y + Mathf.Clamp(_modes.AntennaElevationDeg / 60f,-1,1)*radius;
+                Line(vh,new Vector2(tx-4,elY),new Vector2(tx+5,elY),bright,2);
+                float low = center.y + Mathf.Clamp((_modes.AntennaElevationDeg-half)/60f,-1,1)*radius;
+                float high = center.y + Mathf.Clamp((_modes.AntennaElevationDeg+half)/60f,-1,1)*radius;
+                Line(vh,new Vector2(tx+4,low),new Vector2(tx+4,high),grid,2);
+                if (ng.Focused)
+                {
+                    Vector2 cursor = center + new Vector2(ng.Cursor.X,ng.Cursor.Y)*radius;
+                    Line(vh,cursor+new Vector2(-5,-4),cursor+new Vector2(-5,4),Color.white);
+                    Line(vh,cursor+new Vector2(5,-4),cursor+new Vector2(5,4),Color.white);
+                }
+            }
             int drawn = 0;
             foreach (RadarContact contact in _contacts.Contacts)
             {
@@ -115,10 +138,15 @@ namespace RDA
                 };
                 if (contact.PositionQuality != PositionQuality.Fresh || contact.PdAspectDimmed) tint *= .5f;
                 tint.a = 1f;
-                if (locked) Diamond(vh, point, 4f, tint);
+                if (ng != null && contact.PositionQuality != PositionQuality.Fresh)
+                    Box(vh, point, 3f + Mathf.Clamp(contact.TrackAgeSec - NgConfig.FreshSeconds.Value, 0, 6) * .4f, ScopeDraw.AmberLock);
+                else if (locked) Diamond(vh, point, 4f, tint);
                 else if (contact.FromDatalink) Box(vh, point, 2.5f, tint);
                 else if (contact.Kind == ContactKind.Missile) Diamond(vh, point, 2.5f, tint);
                 else Quad(vh, point - Vector2.one * 2f, point + Vector2.one * 2f, tint);
+                if (ng != null && ng.IsSelected(contact.Id))
+                    Diamond(vh,point,ng.PrimaryId == contact.Id ? 6f : 4.5f,ScopeDraw.AmberLock);
+                if (ng != null && ng.Cursor.Preview == contact.Id) Box(vh,point,7f,Color.white);
                 if (++drawn >= 256) break;
             }
 

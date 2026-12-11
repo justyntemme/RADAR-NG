@@ -5,9 +5,9 @@ using System.Text;
 
 namespace RDA
 {
-    internal enum PerfPhase { DetectionCallback, Ingestion, ContactRefresh, Drawing, RadarWarning, CockpitUpdate, CockpitMesh, Count }
+    internal enum PerfPhase { DetectionCallback, Ingestion, ContactRefresh, Drawing, RadarWarning, CockpitUpdate, CockpitMesh, MeasurementRecord, CursorUpdate, Count }
     internal enum PerfCount { DetectionCallbacks, LocalDetections, RejectedDetections, QueuedDetections,
-        DuplicateQueued, QueueOverflow, DuplicateRefresh, ContactsBuilt, WarningEvents, Count }
+        DuplicateQueued, QueueOverflow, DuplicateRefresh, ContactsBuilt, WarningEvents, Measurements, DuplicateMeasurement, TrackExpired, DesignationAttempt, DesignationAccepted, Count }
 
     // Main-thread callbacks only; fixed storage, no per-contact log strings or sample history.
     internal static class PerformanceStats

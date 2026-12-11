@@ -92,6 +92,7 @@ namespace RDA
         {
             get
             {
+                if (NgConfig.Manual.Value) return Label(Mode) + (Locked ? " SEL" : "");
                 if (Locked)
                 {
                     return Mode switch
@@ -118,7 +119,7 @@ namespace RDA
         }
 
         /// <summary>LOCK text only when Locked==true — never from mode name alone.</summary>
-        internal string LockBadge => Locked ? "LOCK" : "—";
+        internal string LockBadge => Locked ? (NgConfig.Manual.Value ? "SEL" : "LOCK") : "—";
 
         internal string WaveformLabel => Waveform switch
         {
@@ -271,7 +272,7 @@ namespace RDA
             // A display scale is not a sensor capability. In sensor-confirmed mode,
             // zooming out may expose a legitimate distant datalink report, but cannot
             // manufacture an own-radar detection or extend native weapon guidance.
-            if (Config.SensorBasedMarkers.Value) return 400f;
+            if (Config.SensorBasedMarkers.Value || NgConfig.Manual.Value) return 400f;
             ModeLimits limits = Limits;
             if (Mode == RadarMode.Standby)
             {

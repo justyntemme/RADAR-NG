@@ -39,6 +39,7 @@ namespace RDA
         internal void Draw()
         {
             EnsureWindowOnScreen();
+            if (NgConfig.Manual.Value) { _window.width = Mathf.Max(480, _window.width); _window.height = Mathf.Max(450, _window.height); }
             // Panel translucency via GL (ScopeDraw.PanelFill) — not GUI.color / stacked white fills.
             float opacity = Mathf.Clamp(Config.WindowOpacity != null ? Config.WindowOpacity.Value : 0.92f, 0.05f, 1f);
             float prevUiOpacity = ScopeDraw.UiOpacity;
@@ -60,6 +61,7 @@ namespace RDA
             _window.x = x;
             _window.y = y;
             EnsureWindowOnScreen();
+            if (NgConfig.Manual.Value) { _window.width = Mathf.Max(480, _window.width); _window.height = Mathf.Max(450, _window.height); }
         }
 
         /// <summary>Reset window if NaN or completely off Screen.width/height.</summary>
@@ -93,6 +95,7 @@ namespace RDA
 
         private void DrawContents(int id)
         {
+            if (NgConfig.Manual.Value) { NgScopeUi.Draw(new Rect(0, 0, _window.width, _window.height), _contacts, _modes, _rwr); return; }
             Rect outer = ScopeDraw.Snap(new Rect(0f, 0f, _window.width, _window.height));
             ScopeDraw.HudPanel(outer, accentTop: false);
 

@@ -11,8 +11,69 @@ internal static class Program
         _checks++;
     }
 
+    private static void CheckNg()
+    {
+        var history = new NgTrackHistory<string>(2);
+        Check(history.Observe(1, 10, "measured at x=1"), "First measurement stored");
+        Check(!history.Observe(1, 10, "selected elsewhere"), "Repeated timestamp cannot manufacture a measurement");
+        Check(!history.Observe(1, 9, "old report"), "Older datalink cannot overwrite newer own measurement");
+        Check(history.Count == 1 && !history.NeedsUpdate(1, 10.01), "Duplicate callbacks deduplicate within sampling interval");
+        Check(NgTrackHistory<string>.State(14,10,4.5,12)==TrackFreshness.Fresh, "Native four-second scan remains fresh");
+        Check(NgTrackHistory<string>.State(15,10,4.5,12)==TrackFreshness.Coast, "Missed update transitions to coast");
+        Check(NgTrackHistory<string>.State(23,10,4.5,12)==TrackFreshness.Lost, "Lost tracks expire");
+        Check(NgTrackHistory<string>.State(9,10,4.5,12)==TrackFreshness.Lost, "Level-clock reset cannot resurrect tracks");
+        Check(NgTrackHistory<string>.State(double.NaN,10,4.5,12)==TrackFreshness.Lost, "Invalid clocks rejected");
+        Check(history.Observe(2,11,"second") && !history.Observe(3,12,"overflow"), "Track storage bounded");
+        Check(history.Prune(22.5,12)==1 && history.Count==1, "Only expired identities pruned");
+        Check(history.Observe(3,22.5,"new"), "Expiry frees capacity");
+        history.Clear(); Check(history.Count==0, "Respawn clears measured history");
+        var cursor = new NgCursor();
+        var returns = new List<CursorReturn> { new CursorReturn(10,0,.5f), new CursorReturn(11,.01f,.5f), new CursorReturn(12,.8f,.1f) };
+        cursor.Resolve(returns,.09f);
+        Check(cursor.Preview==10 && cursor.NearbyCount==2, "Cursor finds only nearby rendered returns");
+        cursor.CycleNearby(); Check(cursor.Preview==11,"Overlap cycle can choose second formation member");
+        returns.Reverse(); cursor.Resolve(returns,.09f);
+        Check(cursor.Preview==11, "Refresh/reordering cannot silently steal the preview");
+        cursor.Move(0,0,.1f,.5f,true); cursor.Resolve(returns,.09f);
+        Check(cursor.Preview==11,"Idle frame retains overlapping preview identity");
+        returns.RemoveAll(r=>r.Id==11);cursor.Resolve(returns,.09f);
+        Check(cursor.Preview==10,"Disappearing preview resolves to nearby remaining contact");
+        cursor.Set(.8f,.1f);cursor.Resolve(returns,.09f);
+        Check(cursor.Preview==12,"Deliberate movement picks a different target");
+        cursor.Set(-.8f,-.1f);cursor.Resolve(returns,.09f);
+        Check(cursor.Preview==null,"Empty scope cannot select a battlefield target");
+        for(int i=0;i<100;i++)cursor.Move(1,1,.1f,2,true);
+        Check(cursor.X*cursor.X+cursor.Y*cursor.Y<=1.00001f,"Cursor stays inside circular scope");
+        float oldX=cursor.X;cursor.Set(float.NaN,0);Check(cursor.X==oldX,"Invalid pointer input ignored");
+        cursor.Reset();Check(cursor.Preview==null&&cursor.Y==.5f,"Respawn resets cursor");
+        object a=new object(),b=new object(),c=new object();
+        var selected=new List<object>{a,b};
+        int writes=0;
+        Action<object> remove=u=>{writes++;selected.Remove(u);};
+        Action<object> add=u=>{writes++;selected.Insert(0,u);};
+        Check(NgSelection.Promote(b,2,()=>selected,remove,add)==DesignationResult.Accepted&&selected.Count==2&&selected[1]==a,
+            "Promoting an existing secondary preserves every other selection at capacity");
+        int saved=writes;
+        Check(NgSelection.Promote(b,2,()=>selected,remove,add)==DesignationResult.AlreadyPrimary&&writes==saved,"Repeated designation is idempotent");
+        Check(NgSelection.Promote(c,2,()=>selected,remove,add)==DesignationResult.Limit&&writes==saved,"Capacity rejection does not mutate native list");
+        Check(NgSelection.Promote(c,3,()=>selected,remove,add)==DesignationResult.Accepted&&selected.Count==3,"New designation adds without clearing old contacts");
+        Check(NgSelection.Promote(a,3,()=>selected,u=>{},add)==DesignationResult.Rejected&&selected.Count==3,"Rejected native removal cannot create duplicate target");
+        selected.Remove(c);
+        Check(NgSelection.Promote(c,3,()=>selected,remove,u=>{})==DesignationResult.Rejected,"Rejected native add is reported honestly");
+        var cycle = new NgSelectionCycle();cycle.Reconcile(new[]{1,2,3});
+        Check(cycle.Next(1,id=>true)==2,"Cycle chooses second selected track");
+        cycle.Reconcile(new[]{2,1,3});
+        Check(cycle.Next(2,id=>true)==3,"Primary reorder does not cause two-target ping-pong");
+        Check(cycle.Next(3,id=>true)==1,"Cycle wraps through all selected tracks");
+        Check(cycle.Next(1,id=>id!=2)==3,"Cycle skips stale or unavailable track");
+        cycle.Reconcile(new[]{3,4});
+        Check(cycle.Next(3,id=>true)==4,"External native list changes reconciled without writes");
+        cycle.Clear();Check(cycle.Next(null,id=>true)==null,"Cycle resets on aircraft switch");
+    }
+
     private static void Main()
     {
+        CheckNg();
         var detections = new List<object>();
         var warnings = new List<object>();
         var failures = new List<string>();

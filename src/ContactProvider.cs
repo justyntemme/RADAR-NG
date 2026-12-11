@@ -24,6 +24,7 @@ namespace RDA
         private readonly DetectionBatch _extra = new DetectionBatch();
         private readonly List<object> _detectedBatch = new List<object>(64);
         private readonly List<object> _sensorBatch = new List<object>(64);
+        private readonly List<RadarContact> _measuredAll = new List<RadarContact>(256);
         private readonly HashSet<int> _refreshIds = new HashSet<int>();
 
         private NativeRadarAccess? _nativeRadar;
@@ -74,6 +75,11 @@ namespace RDA
 
         /// <summary>Cached snapshot for GUI; updated at ContactUpdateHz.</summary>
         internal IReadOnlyList<RadarContact> Contacts => _display;
+        internal RadarContact? FindMeasured(int id)
+        {
+            foreach (RadarContact c in _measuredAll) if (c.Id == id) return c;
+            return null;
+        }
         internal object? Player => _player;
         internal object? Radar => _radar;
         internal object? TacScreen => _tacScreen;
@@ -239,6 +245,12 @@ namespace RDA
             ResolveTacScreen();
             ReadHardwareEnvelope();
 
+            if (NgConfig.Manual.Value)
+            {
+                RefreshMeasuredTracks();
+                return;
+            }
+
             if (!EngineRunning)
             {
                 ClearPendingDetections();
@@ -292,6 +304,31 @@ namespace RDA
             ApplyDisplayRangeFilters(_contacts);
             PollRwrOwnshipThreats();
             _status = _contacts.Count + " contacts · DL " + _datalinkCount + " · " + (_loggedTrackSource ? "live" : "probe");
+            UpdateWeaponHitSolution();
+            PublishSnapshot();
+        }
+
+        private void RefreshMeasuredTracks()
+        {
+            ClearPendingDetections();
+            _contacts.Clear();
+            _measuredAll.Clear();
+            NgMeasurements.Snapshot(this, _measuredAll);
+            _contacts.AddRange(_measuredAll);
+            float half = EffectiveHalfFovDeg();
+            _datalinkCount = 0;
+            foreach (RadarContact c in _contacts)
+            {
+                c.InCone = Mathf.Abs(Normalize180(c.AzimuthDeg - _modes.EffectiveScanCenterAzimuthDeg())) <= half &&
+                    Mathf.Abs(c.ElevationDeg - _modes.AntennaElevationDeg) <= half;
+                if (c.FromDatalink) _datalinkCount++;
+            }
+            // Range and page filtering are presentation only. History survives both.
+            FilterContactsByMode();
+            ApplyDisplayRangeFilters(_contacts);
+            SyncVanillaTargetLock();
+            PollRwrOwnshipThreats();
+            _status = _contacts.Count + " measured tracks";
             UpdateWeaponHitSolution();
             PublishSnapshot();
         }
@@ -475,7 +512,7 @@ namespace RDA
             _display.Clear();
             for (int i = 0; i < _contacts.Count; i++)
             {
-                if (SensorVisibility.Allowed(_contacts[i].Raw)) _display.Add(_contacts[i]);
+                if (NgConfig.Manual.Value || SensorVisibility.Allowed(_contacts[i].Raw)) _display.Add(_contacts[i]);
             }
         }
 
@@ -697,6 +734,7 @@ namespace RDA
         {
             bool was = _wasInAircraft || InAircraft;
             HarmonyHooks.SyncLocalAircraft(null);
+            _measuredAll.Clear();
             ClearPendingDetections();
             InMission = false;
             InAircraft = false;
@@ -2205,7 +2243,7 @@ namespace RDA
             }
 
             // Display lock = last entry; missile primary remains [0].
-            object displayUnit = units[units.Count - 1];
+            object displayUnit = NgConfig.Manual.Value ? units[0] : units[units.Count - 1];
             var lockIds = new System.Collections.Generic.List<int>(units.Count);
             RadarContact? displayContact = null;
 
@@ -2223,7 +2261,7 @@ namespace RDA
                 {
                     // Selection is not a measurement. A valid off-scale target may
                     // stay selected natively without becoming a fabricated MFD return.
-                    if (SensorVisibility.Active) continue;
+                    if (SensorVisibility.Active || NgConfig.Manual.Value) continue;
                     existing = BuildContact(unit, "vanilla-targetList");
                     existing.Locked = true;
                     existing.Tracked = true;
@@ -2233,7 +2271,7 @@ namespace RDA
                 {
                     // Preserve sensor/report coordinates; never refresh a datalink
                     // report from an unobserved unit merely because it is selected.
-                    RadarContact refreshed = SensorVisibility.Active ? existing :
+                    RadarContact refreshed = (SensorVisibility.Active || NgConfig.Manual.Value) ? existing :
                         BuildContact(unit, existing.Source ?? "vanilla-targetList");
                     refreshed.Locked = true;
                     refreshed.Tracked = true;
@@ -2269,7 +2307,7 @@ namespace RDA
 
             LockedUnitCacheTime = Time.unscaledTime;
 
-            _modes.SetVanillaLockIds(lockIds, displayId, softSwitchToTrk: true);
+            _modes.SetVanillaLockIds(lockIds, displayId, softSwitchToTrk: !NgConfig.Manual.Value);
 
             for (int i = 0; i < _contacts.Count; i++)
             {
@@ -2394,7 +2432,7 @@ namespace RDA
                     ownVel = Quaternion.Euler(0f, OwnshipHeadingDeg, 0f) * Vector3.forward * OwnshipSpeedMps;
                 }
 
-                Vector3 tgtVel = WeaponReflect.ReadVelocity(tgt.Raw);
+                Vector3 tgtVel = NgConfig.Manual.Value ? tgt.MeasuredVelocity : WeaponReflect.ReadVelocity(tgt.Raw);
                 if (tgtVel.sqrMagnitude < 0.01f)
                 {
                     tgtVel = Quaternion.Euler(0f, tgt.HeadingDeg, 0f) * Vector3.forward * tgt.SpeedMps;
@@ -2419,6 +2457,13 @@ namespace RDA
 
         private RadarContact? FindLockedOrPrimary()
         {
+            if (NgConfig.Manual.Value)
+            {
+                if (!WeaponReflect.TryGetPrimaryTargetUnit(_player, out object? raw) || raw == null) return null;
+                RadarContact? observed = FindMeasured(GameReflect.IdOf(raw));
+                return observed != null && observed.PositionQuality == PositionQuality.Fresh &&
+                    SensorVisibility.Allowed(raw) ? observed : null;
+            }
             RadarContact? primary = null;
             for (int i = 0; i < _contacts.Count; i++)
             {

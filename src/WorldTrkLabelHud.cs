@@ -22,6 +22,14 @@ namespace RDA
                 return;
             }
 
+            if (NgConfig.Manual.Value && NgTargeting.Current != null)
+            {
+                RadarContact? primary = NgTargeting.Current.Find(NgTargeting.Current.PrimaryId);
+                if (primary != null && primary.PositionQuality == PositionQuality.Fresh && SensorVisibility.Allowed(primary.Raw))
+                    DrawAt(primary.WorldPosition + Vector3.up * DefaultHeight);
+                return;
+            }
+
             if (contacts == null || !contacts.ShouldDrawHud)
             {
                 ClearCache();
@@ -88,7 +96,7 @@ namespace RDA
             Rect r = new Rect(gui.x - w * 0.5f, gui.y - h, w, h);
             Color prev = GUI.color;
             GUI.color = new Color(1f, 0.15f, 0.1f, 1f);
-            GUI.Label(r, "TRK", _style);
+            GUI.Label(r, NgConfig.Manual.Value ? "SEL" : "TRK", _style);
             GUI.color = prev;
         }
 

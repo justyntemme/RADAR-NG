@@ -7,6 +7,9 @@
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../src/NgTrackHistory.cs" Link="NgTrackHistory.cs" />
+    <Compile Include="../src/NgCursor.cs" Link="NgCursor.cs" />
+    <Compile Include="../src/NgSelection.cs" Link="NgSelection.cs" />
     <Compile Include="../src/SensorEvidenceLedger.cs" Link="SensorEvidenceLedger.cs" />
     <Compile Include="../src/NativeRadarAccess.cs" Link="NativeRadarAccess.cs" />
     <Compile Include="../src/CockpitScopeMath.cs" Link="CockpitScopeMath.cs" />

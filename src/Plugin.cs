@@ -16,8 +16,8 @@ namespace RDA
         public const string DisplayName = "RADAR-NG";
         public const string BiaRuntimeGuid = "bia.runtime";
         // BepInEx parses this value as SemVer; keep the brand suffix in DisplayVersion.
-        public const string Version = "0.1.0";
-        public const string DisplayVersion = "0.1.0-NG";
+        public const string Version = "0.2.0";
+        public const string DisplayVersion = "0.2.0-NG";
 
         /// <summary>Full expansion for README / log only — never shown on the GUI chrome.</summary>
         public const string FullExpansion = "Realtime Aerial Detection And Ranging (R.A.D.A.R.)";
@@ -30,6 +30,8 @@ namespace RDA
         private CockpitMfd? _cockpitMfd;
         private ContactProvider? _contacts;
         private ModeState? _modes;
+        private NgTargeting? _targeting;
+        private NgInput? _ngInput;
         private RwrPanel? _rwr;
         private SettingsMenu? _settings;
         private float _nextWindowPersist;
@@ -60,6 +62,9 @@ namespace RDA
             _gui = new RadarGui(_modes, _contacts, _rwr);
             _cockpitMfd = new CockpitMfd(_contacts, _modes, _rwr);
             _settings = new SettingsMenu();
+            _targeting = new NgTargeting(_contacts, _modes);
+            _ngInput = new NgInput(_targeting, base.Config);
+            Log.Info("NG manual targeting=" + NgConfig.Manual.Value + ": measured tracks, cursor preview, multi-designation, native primary reconciliation. Throttle bindings: / settings.");
 
             // Heavy Harmony deferred to Start (one/two frames) so Oritasy / OritasyHud finish Awake first.
             // Visibility fixes (GUI.depth / HudGateMode) are the primary compat path — do not disable OritasyHud.
@@ -167,83 +172,92 @@ namespace RDA
                     return;
                 }
 
-                if (RDA.Config.CycleModeHotkey.Value.IsDown())
+                if (Application.isFocused && Time.timeScale > 0 && _contacts.InAircraft &&
+                    _settings?.IsOpen != true && _ngInput?.Open != true)
                 {
-                    _modes.Cycle(+1);
-                }
+                    if (RDA.Config.CycleModeHotkey.Value.IsDown())
+                    {
+                        _modes.Cycle(+1);
+                    }
 
-                if (RDA.Config.NorthUpHotkey.Value.IsDown())
-                {
-                    RDA.Config.NorthUp.Value = !RDA.Config.NorthUp.Value;
-                }
+                    if (RDA.Config.NorthUpHotkey.Value.IsDown())
+                    {
+                        RDA.Config.NorthUp.Value = !RDA.Config.NorthUp.Value;
+                    }
 
-                if (RDA.Config.RangeUpHotkey.Value.IsDown())
-                {
-                    _modes.StepRange(+1);
-                }
+                    if (RDA.Config.RangeUpHotkey.Value.IsDown())
+                    {
+                        _modes.StepRange(+1);
+                    }
 
-                if (RDA.Config.RangeDownHotkey.Value.IsDown())
-                {
-                    _modes.StepRange(-1);
-                }
+                    if (RDA.Config.RangeDownHotkey.Value.IsDown())
+                    {
+                        _modes.StepRange(-1);
+                    }
 
-                // ToggleLockHotkey / key 6: do not invent LOCK — vanilla target select / paint / clear.
-                if (RDA.Config.ToggleLockHotkey.Value.IsDown())
-                {
-                    Log.Info("Lock hotkey ignored — use game target lock (WeaponManager.targetList)");
-                }
+                    // ToggleLockHotkey / key 6: do not invent LOCK — vanilla target select / paint / clear.
+                    if (RDA.Config.ToggleLockHotkey.Value.IsDown())
+                    {
+                        Log.Info("Lock hotkey ignored — use game target lock (WeaponManager.targetList)");
+                    }
 
-                if (RDA.Config.ElevUpHotkey.Value.IsDown())
-                {
-                    _modes.ElevUp();
-                    RDA.Config.ElevAuto.Value = _modes.ElevAuto;
-                }
+                    if (RDA.Config.ElevUpHotkey.Value.IsDown())
+                    {
+                        _modes.ElevUp();
+                        RDA.Config.ElevAuto.Value = _modes.ElevAuto;
+                    }
 
-                if (RDA.Config.ElevDownHotkey.Value.IsDown())
-                {
-                    _modes.ElevDown();
-                    RDA.Config.ElevAuto.Value = _modes.ElevAuto;
-                }
+                    if (RDA.Config.ElevDownHotkey.Value.IsDown())
+                    {
+                        _modes.ElevDown();
+                        RDA.Config.ElevAuto.Value = _modes.ElevAuto;
+                    }
 
-                if (RDA.Config.ElevAutoHotkey.Value.IsDown())
-                {
-                    _modes.ToggleElevAuto();
-                    RDA.Config.ElevAuto.Value = _modes.ElevAuto;
-                }
+                    if (RDA.Config.ElevAutoHotkey.Value.IsDown())
+                    {
+                        _modes.ToggleElevAuto();
+                        RDA.Config.ElevAuto.Value = _modes.ElevAuto;
+                    }
 
-                if (RDA.Config.ScanLeftHotkey.Value.IsDown())
-                {
-                    _modes.SlewScan(-1);
-                }
+                    if (RDA.Config.ScanLeftHotkey.Value.IsDown())
+                    {
+                        _modes.SlewScan(-1);
+                    }
 
-                if (RDA.Config.ScanRightHotkey.Value.IsDown())
-                {
-                    _modes.SlewScan(+1);
-                }
+                    if (RDA.Config.ScanRightHotkey.Value.IsDown())
+                    {
+                        _modes.SlewScan(+1);
+                    }
 
-                if (RDA.Config.ScanCenterHotkey.Value.IsDown())
-                {
-                    _modes.ResetScanCenter();
-                }
+                    if (RDA.Config.ScanCenterHotkey.Value.IsDown())
+                    {
+                        _modes.ResetScanCenter();
+                    }
 
-                if (RDA.Config.CycleWaveformHotkey.Value.IsDown())
-                {
-                    _modes.CycleWaveform();
-                }
+                    if (RDA.Config.CycleWaveformHotkey.Value.IsDown())
+                    {
+                        _modes.CycleWaveform();
+                    }
 
-                // R: cycle vanilla WeaponManager.targetList (missile guide) in ALL modes
-                if (RDA.Config.CycleAcmDesignateHotkey.Value.IsDown() || Input.GetKeyDown(KeyCode.R))
-                {
-                    _contacts.CycleVanillaTargetList();
-                }
+                    // R: cycle vanilla WeaponManager.targetList (missile guide) in ALL modes
+                    if (RDA.Config.CycleAcmDesignateHotkey.Value.IsDown() || Input.GetKeyDown(KeyCode.R))
+                    {
+                        if (NgConfig.Manual.Value) _targeting?.NextPrimary();
+                        else _contacts.CycleVanillaTargetList();
+                    }
 
-                // Digit keys: only poll when anyKeyDown to skip idle frames.
-                if (Input.anyKeyDown)
-                {
-                    HandleDigitKeys(_modes);
-                }
+                    // Digit keys: only poll when anyKeyDown to skip idle frames.
+                    if (Input.anyKeyDown)
+                    {
+                        HandleDigitKeys(_modes);
+                    }
 
+                }
                 _contacts.Tick();
+                long cursorStarted = PerformanceStats.Begin();
+                try { _targeting?.Tick(); }
+                finally { PerformanceStats.End(PerfPhase.CursorUpdate, cursorStarted); }
+                _ngInput?.Tick(_settings?.IsOpen == true);
                 MissileRadarSupport.Tick(_contacts.Player);
                 _modes.EnginePowered = _contacts.EngineRunning;
                 _modes.Tick(Time.unscaledDeltaTime, _contacts.Contacts, _contacts.OwnshipAltitudeMeters);
@@ -380,6 +394,8 @@ namespace RDA
                 {
                     WorldTrkLabelHud.Draw(_modes, _contacts);
                 }
+
+                _ngInput?.Draw();
 
                 // Settings menu: available whenever `/` toggled — does not require aircraft.
                 if (_settings != null && _settings.IsOpen)
