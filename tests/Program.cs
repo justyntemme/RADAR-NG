@@ -5,6 +5,54 @@ using RDA;
 internal static class Program
 {
     private static int _checks;
+    private static void CheckRadarDomains()
+    {
+        var modes = new NgRadarModes();
+        Check(modes.Domain == RadarDomain.Air && modes.Mode == RadarMode.SrcRws, "New aircraft starts in A/A search");
+        Check(modes.AcceptsKind(ContactKind.Air) && modes.AcceptsKind(ContactKind.Missile), "Air search includes aircraft and missiles");
+        Check(!modes.AcceptsKind(ContactKind.Ground) && !modes.AcceptsKind(ContactKind.Naval) && !modes.AcceptsKind(ContactKind.Unknown), "Air page excludes surface and unclassified types");
+        modes.SetMode(RadarMode.Tws);
+        modes.SetDomain(RadarDomain.Surface);
+        Check(modes.Mode == RadarMode.SrcRws, "First A/G visit uses surface search, not inherited air TWS");
+        Check(modes.AcceptsKind(ContactKind.Ground) && modes.AcceptsKind(ContactKind.Naval), "Surface search includes ground and ships");
+        Check(!modes.AcceptsKind(ContactKind.Air) && !modes.AcceptsKind(ContactKind.Missile) && !modes.AcceptsKind(ContactKind.Unknown), "A/G cannot include selected aircraft or unknown types");
+        int revision = modes.Revision;
+        Check(!modes.SetMode(RadarMode.Acm) && !modes.SetMode(RadarMode.Tws) && modes.Revision == revision, "Air-only shortcuts cannot switch A/G into ACM or TWS");
+        Check(!modes.SetMode((RadarMode)99) && !modes.SetDomain((RadarDomain)99), "Invalid mode/domain rejected without a state change");
+        modes.Cycle(1); Check(modes.Mode == RadarMode.Trk, "A/G cycle skips unavailable air modes");
+        modes.Cycle(1); Check(modes.Mode == RadarMode.Standby, "A/G cycle includes standby");
+        modes.Cycle(-1); Check(modes.Mode == RadarMode.Trk, "Reverse A/G cycle is supported");
+        modes.SetDomain(RadarDomain.Air); Check(modes.Mode == RadarMode.Tws, "Returning to A/A restores its search mode");
+        modes.Cycle(1); Check(modes.Mode == RadarMode.Acm, "ACM remains an air-mode choice");
+        Check(modes.Accepts(ContactKind.Air, 10000, 10, -10, 10, 10), "ACM includes close boresight boundary");
+        Check(!modes.Accepts(ContactKind.Air, 10001, 0, 0, 10, 10), "ACM rejects distant air returns even if selected");
+        Check(!modes.Accepts(ContactKind.Air, 5000, 10.1f, 0, 10, 10) &&
+            !modes.Accepts(ContactKind.Air, 5000, 0, -10.1f, 10, 10), "ACM enforces both azimuth and elevation gates");
+        Check(!modes.Accepts(ContactKind.Air, 9000, 0, 0, 8, 10), "ACM gate honours shorter aircraft envelope");
+        Check(!modes.Accepts(ContactKind.Ground, 1000, 0, 0, 10, 10), "ACM cannot designate a surface target");
+        Check(!modes.Accepts(ContactKind.Air, float.NaN, 0, 0, 10, 10) &&
+            !modes.Accepts(ContactKind.Air, 1000, float.NaN, 0, 10, 10), "Invalid ACM coordinates rejected");
+        modes.SetMode(RadarMode.SrcRws);
+        Check(modes.Accepts(ContactKind.Air, 96000, 35, 15, 10, 10), "Air search does not impose an artificial BVR cutoff on confirmed tracks");
+        modes.SetDomain(RadarDomain.Surface);
+        Check(modes.Mode == RadarMode.Trk, "A/G retains its own mode on return");
+        Check(modes.Accepts(ContactKind.Ground, 35000, 25, -45, 10, 10), "Surface search does not apply the old altitude-band exclusion");
+
+        var selected = new List<int> { 11, 22 };
+        var cycle = new NgSelectionCycle(); cycle.Reconcile(selected);
+        Check(cycle.Next(11, id => modes.AcceptsKind(id == 11 ? ContactKind.Air : ContactKind.Ground)) == 22,
+            "A/G primary cycling chooses a retained surface selection");
+        modes.SetDomain(RadarDomain.Air);
+        Check(cycle.Next(22, id => modes.AcceptsKind(id == 11 ? ContactKind.Air : ContactKind.Ground)) == 11,
+            "Returning to A/A allows the original selected aircraft");
+        revision = modes.Revision;
+        Check(!modes.SetDomain(RadarDomain.Air) && !modes.SetMode(modes.Mode) && modes.Revision == revision,
+            "Repeated mode/domain commands do not invalidate input");
+        modes.SetMode(RadarMode.Acm); modes.Reset();
+        Check(modes.Domain == RadarDomain.Air && modes.Mode == RadarMode.SrcRws && modes.Revision > revision,
+            "Aircraft lifecycle resets domain, mode memory and stale-input revision");
+        modes.SetDomain(RadarDomain.Surface); Check(modes.Mode == RadarMode.SrcRws, "Aircraft reset also clears remembered surface mode");
+    }
     private static void Check(bool result, string name)
     {
         if (!result) throw new Exception(name);
@@ -139,6 +187,7 @@ internal static class Program
 
     private static void Main()
     {
+        CheckRadarDomains();
         CheckNg();
         CheckCursorDrawing();
         var detections = new List<object>();

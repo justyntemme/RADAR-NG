@@ -6,6 +6,17 @@ native-list reconciliation, a throttle binding screen, and the cockpit elevation
 Build/regression validation passes; live pilot validation of this release is pending.
 See [NG-QUICKSTART.md](NG-QUICKSTART.md) for controls and the flight test sequence.
 
+NG now has separate A/A and A/G domains, with per-domain mode memory. All domain
+inputs call the same targeting/mode-state operation. A/G displays measured ground
+and naval contacts; ACM is a bounded air-only boresight display gate. Domain and
+ACM gating is shared by contact filtering, both renderers and designation. Domain
+changes retain native selections and measurement history, clear stale cursor
+previews, and require neutral HOTAS input. This applies to NG manual designation;
+the explicitly selected legacy implementation retains its previous behavior.
+
+The NOclickablecockpits integration contract is under discussion. No external API,
+presentation lease, bezel UI or dependency on that plugin has been implemented.
+
 The sensor model remains the native game's. This release does not implement War Thunder
 STT/seeker physics, new radar scan scheduling or native antenna steering. The DATA-hat
 antenna controls retain the RDA display/search-volume behavior; measured contacts are

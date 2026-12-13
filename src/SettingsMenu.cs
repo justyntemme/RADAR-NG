@@ -1,4 +1,6 @@
 using UnityEngine;
+using BepInEx.Configuration;
+using System.Collections.Generic;
 
 namespace RDA
 {
@@ -9,18 +11,22 @@ namespace RDA
     internal sealed class SettingsMenu
     {
         private const int WindowId = 0x00524442; // 'RDB'
-        private Rect _window = new Rect(80f, 80f, 340f, 406f);
+        private Rect _window = new Rect(80f, 80f, 340f, 436f);
         private bool _open;
+        private bool _learnDomainKey;
+        private string _keyPrompt = "Press key · Esc cancel · Backspace clear";
         private bool _stylesReady;
         private GUIStyle? _label;
         private GUIStyle? _header;
         private GUIStyle? _button;
 
         internal bool IsOpen => _open;
+        internal bool CapturingShortcut => _open && _learnDomainKey;
 
         internal void Toggle()
         {
             _open = !_open;
+            _learnDomainKey = false;
             if (_open)
             {
                 // Place near current MFD if possible; otherwise a safe default.
@@ -59,6 +65,7 @@ namespace RDA
 
         private void DrawContents(int id, RadarGui? gui)
         {
+            CaptureDomainShortcut();
             Rect outer = ScopeDraw.Snap(new Rect(0f, 0f, _window.width, _window.height));
             DrawChrome(outer);
 
@@ -88,6 +95,15 @@ namespace RDA
             if (GUI.Button(new Rect(pad, y, w, 26f), "NG throttle bindings / controls", _button!) && NgInput.Current != null)
                 NgInput.Current.Open = true;
             y += 34f;
+
+            if (GUI.Button(new Rect(pad, y, w, 26f), _learnDomainKey
+                ? _keyPrompt
+                : "A/A–A/G key: " + NgConfig.DomainShortcut.Value, _button!))
+            {
+                _learnDomainKey = !_learnDomainKey;
+                _keyPrompt = "Press key · Esc cancel · Backspace clear";
+            }
+            y += 30f;
 
             // Position X
             float wx = Config.WindowX.Value;
@@ -141,6 +157,7 @@ namespace RDA
             if (GUI.Button(new Rect(pad + w * 0.52f, y, w * 0.48f, 28f), "Close", _button!))
             {
                 _open = false;
+                _learnDomainKey = false;
             }
 
             y += 34f;
@@ -150,6 +167,32 @@ namespace RDA
                 ScopeDraw.TinyStyle);
 
             GUI.DragWindow(new Rect(0f, 0f, _window.width, 28f));
+        }
+
+        private void CaptureDomainShortcut()
+        {
+            Event ev = Event.current;
+            if (!_learnDomainKey || ev.type != EventType.KeyDown || ev.keyCode == KeyCode.None) return;
+            KeyCode key = ev.keyCode;
+            if (key == KeyCode.LeftShift || key == KeyCode.RightShift || key == KeyCode.LeftControl ||
+                key == KeyCode.RightControl || key == KeyCode.LeftAlt || key == KeyCode.RightAlt ||
+                key == KeyCode.LeftCommand || key == KeyCode.RightCommand) return;
+            // The settings/display toggles are always active, so reusing their keys
+            // would make the new command inaccessible. Keep capture open instead.
+            if (key == Config.SettingsHotkey.Value.MainKey || key == Config.ToggleHotkey.Value.MainKey)
+            { _keyPrompt = "Reserved UI key · choose another · Esc cancel"; ev.Use(); return; }
+            if (key != KeyCode.Escape)
+            {
+                var modifiers = new List<KeyCode>();
+                if (ev.control) modifiers.Add(Input.GetKey(KeyCode.RightControl) ? KeyCode.RightControl : KeyCode.LeftControl);
+                if (ev.alt) modifiers.Add(Input.GetKey(KeyCode.RightAlt) ? KeyCode.RightAlt : KeyCode.LeftAlt);
+                if (ev.shift) modifiers.Add(Input.GetKey(KeyCode.RightShift) ? KeyCode.RightShift : KeyCode.LeftShift);
+                if (ev.command) modifiers.Add(Input.GetKey(KeyCode.RightCommand) ? KeyCode.RightCommand : KeyCode.LeftCommand);
+                NgConfig.DomainShortcut.Value = key == KeyCode.Backspace ? new KeyboardShortcut(KeyCode.None)
+                    : new KeyboardShortcut(key, modifiers.ToArray());
+            }
+            _learnDomainKey = false;
+            ev.Use();
         }
 
         private static void DrawChrome(Rect rect)

@@ -10,17 +10,18 @@ namespace RDA
         internal static NgInput? Current { get; private set; }
         private readonly NgTargeting _targeting;
         private readonly ConfigEntry<string> _deviceName;
-        private readonly ConfigEntry<int>[] _bindings = new ConfigEntry<int>[9];
+        private readonly ConfigEntry<int>[] _bindings = new ConfigEntry<int>[10];
         private readonly string[] _names = { "Cursor up", "Cursor right", "Cursor down", "Cursor left",
-            "Designate (hold: remove primary)", "Cycle nearby returns", "Next selected target", "Clear selections", "Cursor focus" };
+            "Designate (hold: remove primary)", "Cycle nearby returns", "Next selected target", "Clear selections", "Cursor focus", "Switch A/A - A/G" };
         private Joystick? _device;
         private float _nextScan, _pressAt, _learnUntil;
         private bool _armed, _wasPressed, _holdFired, _learnNeutral;
         private bool[] _learnHeld = Array.Empty<bool>();
         private int _learning = -1;
         private int _session = -1;
+        private int _modeRevision = -1;
         private string _notice = "Bind a throttle thumb hat; flight-stick DATA controls stay unchanged.";
-        private Rect _window = new Rect(100, 90, 510, 460);
+        private Rect _window = new Rect(100, 90, 510, 490);
         internal bool Open { get; set; }
         internal bool Learning => _learning >= 0;
         internal NgInput(NgTargeting targeting, ConfigFile file)
@@ -36,6 +37,7 @@ namespace RDA
         internal void Tick(bool settingsOpen)
         {
             if (_session != _targeting.Session) { _session = _targeting.Session; Reset(); }
+            if (_modeRevision != _targeting.ModeRevision) { _modeRevision = _targeting.ModeRevision; Reset(); }
             if (!ReInput.isReady || !Application.isFocused) { Reset(); return; }
             if (Time.unscaledTime >= _nextScan || _device == null || !_device.isConnected)
             {
@@ -52,13 +54,19 @@ namespace RDA
             if (!settingsOpen && !Open && _targeting.Active && Time.timeScale > 0 && !UnityEngine.Cursor.visible &&
                 _device != null && focus >= 0 && focus < _device.buttonCount && _device.GetButtonDown(focus))
             { _targeting.Focused = !_targeting.Focused; Reset(); }
-            if (!_targeting.CanInput || settingsOpen || Open || UnityEngine.Cursor.visible || _device == null)
+            if (!_targeting.Active || !Config.ShowWindow.Value || Time.timeScale <= 0 ||
+                settingsOpen || Open || UnityEngine.Cursor.visible || _device == null)
             { Reset(); return; }
             if (!_armed)
             {
                 for (int i = 0; i < _bindings.Length; i++) if (Down(i)) return;
                 _armed = true; return;
             }
+            int domain = _bindings[9].Value;
+            if (domain >= 0 && domain < _device.buttonCount && _device.GetButtonDown(domain))
+            { _targeting.ToggleDomain(); Reset(); return; }
+            // Changing domain is available even with the targeting cursor switched off.
+            if (!_targeting.CanInput) { _wasPressed = false; _holdFired = false; return; }
             _targeting.Move((Down(1) ? 1 : 0) - (Down(3) ? 1 : 0),
                 (Down(0) ? 1 : 0) - (Down(2) ? 1 : 0), Time.unscaledDeltaTime);
             bool pressed = Down(4);

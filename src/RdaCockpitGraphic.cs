@@ -76,7 +76,7 @@ namespace RDA
                 float coneCenter = heading + _modes.EffectiveScanCenterAzimuthDeg();
                 if (scanning)
                 {
-                    float sensorRadius = NgConfig.Manual.Value ? radius * Mathf.Clamp01(_contacts.HardwareRangeMeters / range) : radius;
+                    float sensorRadius = NgConfig.Manual.Value ? radius * Mathf.Clamp01(_modes.DisplayScanRangeMeters(_contacts.HardwareRangeMeters) / range) : radius;
                     Line(vh, center, Polar(center, sensorRadius, coneCenter - half), grid);
                     Line(vh, center, Polar(center, sensorRadius, coneCenter + half), grid);
                     Line(vh, center, Polar(center, sensorRadius, coneCenter + _modes.ScanAzimuthDeg), bright);
@@ -109,7 +109,12 @@ namespace RDA
                 if (_contacts.IsOwnshipOrCrewContact(contact) || (contact.PdAspectDimmed && !locked)) continue;
                 if (_modes.Mode == RadarMode.Standby && !contact.FromDatalink) continue;
                 Vector2 point;
-                if (ag)
+                if (ng != null)
+                {
+                    if (!ng.Project(contact, out float x, out float y)) continue;
+                    point = center + new Vector2(x, y) * radius;
+                }
+                else if (ag)
                 {
                     if (contact.Kind == ContactKind.Air || contact.Kind == ContactKind.Missile ||
                         !_contacts.PassesAcmAltitudeGate(contact)) continue;

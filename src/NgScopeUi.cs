@@ -10,14 +10,20 @@ namespace RDA
             if (ng == null) return;
             ScopeDraw.PanelFill(area);
             float w = area.width;
-            GUI.Label(new Rect(10, 6, w - 20, 22), "RADAR-NG  " + modes.StatusLabel + "  " +
+            GUI.Label(new Rect(10, 6, w - 20, 22), "RADAR-NG  " + modes.PageLabel + "  " +
                 modes.Waveform + "  " + modes.DisplayRangeKm().ToString("0.#") + " km", ScopeDraw.HeaderStyle);
-            if (GUI.Button(new Rect(10, 32, 54, 23), "RNG -")) modes.StepRange(-1);
-            if (GUI.Button(new Rect(68, 32, 54, 23), "RNG +")) modes.StepRange(1);
-            if (GUI.Button(new Rect(126, 32, 70, 23), "MODE")) modes.Cycle(1);
-            if (GUI.Button(new Rect(200, 32, 70, 23), "WAVE")) modes.CycleWaveform();
-            if (GUI.Button(new Rect(274, 32, 86, 23), ng.Focused ? "CUR ON" : "CUR OFF")) ng.Focused = !ng.Focused;
-            if (GUI.Button(new Rect(364, 32, 96, 23), "Bindings")) { if (NgInput.Current != null) NgInput.Current.Open = true; }
+            // One compact row scales to the existing popout width; cockpit remains a display-only page.
+            float controlWidth = (w - 20) / 7;
+            bool enabled = GUI.enabled;
+            GUI.enabled = enabled && ng.Active && Application.isFocused && Time.timeScale > 0;
+            if (GUI.Button(new Rect(10, 32, controlWidth-3, 23), modes.DomainLabel)) ng.ToggleDomain();
+            if (GUI.Button(new Rect(10+controlWidth, 32, controlWidth-3, 23), "RNG -")) modes.StepRange(-1);
+            if (GUI.Button(new Rect(10+2*controlWidth, 32, controlWidth-3, 23), "RNG +")) modes.StepRange(1);
+            if (GUI.Button(new Rect(10+3*controlWidth, 32, controlWidth-3, 23), "MODE")) modes.Cycle(1);
+            if (GUI.Button(new Rect(10+4*controlWidth, 32, controlWidth-3, 23), "WAVE")) modes.CycleWaveform();
+            if (GUI.Button(new Rect(10+5*controlWidth, 32, controlWidth-3, 23), ng.Focused ? "CUR ON" : "CUR OFF")) ng.Focused = !ng.Focused;
+            GUI.enabled = enabled;
+            if (GUI.Button(new Rect(10+6*controlWidth, 32, controlWidth-3, 23), "Bindings")) { if (NgInput.Current != null) NgInput.Current.Open = true; }
             float bottom = area.height - 104;
             Rect scope = new Rect(10, 62, w - 105, Mathf.Max(120, bottom - 66));
             Vector2 center = scope.center;
@@ -36,9 +42,10 @@ namespace RDA
                 float sensorRadius = radius * Mathf.Clamp01(contacts.HardwareRangeMeters / (modes.DisplayRangeKm() * 1000));
                 ScopeDraw.Line(center, Polar(center, sensorRadius, heading - contacts.HardwareHalfFovDeg), grid, 1);
                 ScopeDraw.Line(center, Polar(center, sensorRadius, heading + contacts.HardwareHalfFovDeg), grid, 1);
-                ScopeDraw.Line(center, Polar(center, sensorRadius, az - contacts.EffectiveHalfFovDeg()), grid, 1);
-                ScopeDraw.Line(center, Polar(center, sensorRadius, az + contacts.EffectiveHalfFovDeg()), grid, 1);
-                ScopeDraw.Line(center, Polar(center, sensorRadius, az + modes.ScanAzimuthDeg), ScopeDraw.Phosphor, 1.4f);
+                float displayRadius = radius * Mathf.Clamp01(modes.DisplayScanRangeMeters(contacts.HardwareRangeMeters) / (modes.DisplayRangeKm() * 1000));
+                ScopeDraw.Line(center, Polar(center, displayRadius, az - contacts.EffectiveHalfFovDeg()), grid, 1);
+                ScopeDraw.Line(center, Polar(center, displayRadius, az + contacts.EffectiveHalfFovDeg()), grid, 1);
+                ScopeDraw.Line(center, Polar(center, displayRadius, az + modes.ScanAzimuthDeg), ScopeDraw.Phosphor, 1.4f);
             }
             int drawn = 0;
             foreach (RadarContact c in contacts.Contacts)
@@ -116,7 +123,7 @@ namespace RDA
             GUI.Label(new Rect(tx-12,ty-20,82,20), "+60", ScopeDraw.TinyStyle);
             GUI.Label(new Rect(tx-12,ty+th,82,20), "-60", ScopeDraw.TinyStyle);
             GUI.Label(new Rect(tx-12,ty+th+18,82,38), "EL " + modes.AntennaElevationDeg.ToString("+0;-0;0") +
-                (modes.ElevAuto ? "\nAUTO" : "\nMAN"), ScopeDraw.TinyStyle);
+                "\n" + modes.ElevationLabel, ScopeDraw.TinyStyle);
             GUI.Label(new Rect(10,bottom-4,w-20,38), ng.Readout, ScopeDraw.TinyStyle);
             float bw = (w - 24) / 5;
             string[] labels = { "Designate", "Nearby", "Next primary", "Remove", "Clear all" };

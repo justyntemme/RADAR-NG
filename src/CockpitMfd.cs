@@ -165,9 +165,9 @@ namespace RDA
         private void Refresh()
         {
             _scope!.SetVerticesDirty();
-            _header!.text = _modes.StatusLabel + "  " + _modes.Waveform + "   " + _modes.DisplayRangeKm().ToString("0.#") + " km";
+            _header!.text = _modes.PageLabel + "  " + _modes.Waveform + "   " + _modes.DisplayRangeKm().ToString("0.#") + " km";
             _settings!.text = "EL " + _modes.AntennaElevationDeg.ToString("+0;-0;0") +
-                (_modes.ElevAuto ? " AUTO" : " MAN") + "  SCN " + _modes.EffectiveScanCenterAzimuthDeg().ToString("+0;-0;0") +
+                " " + _modes.ElevationLabel + "  SCN " + _modes.EffectiveScanCenterAzimuthDeg().ToString("+0;-0;0") +
                 (Config.NorthUp.Value ? "  N-UP" : "  HDG-UP");
             RadarContact? primary = null;
             foreach (RadarContact c in _contacts.Contacts)

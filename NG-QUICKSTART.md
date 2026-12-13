@@ -27,6 +27,36 @@ suspend input. Bindings persist across restarts.
 
 ## Targeting
 
+### Air-to-air and air-to-ground
+
+- Click **A/A** or **A/G** in the popout toolbar to switch domains. Both displays
+  show the current domain in their header. The cockpit MFD remains display-only.
+- For MFD-only use, open `/` settings and click **A/A–A/G key** to learn a keyboard
+  shortcut (modifiers supported; Esc cancels, Backspace clears). Choose an unused
+  game/mod binding; RADAR's settings and display-toggle keys are reserved.
+- Alternatively learn **Switch A/A - A/G** in **NG throttle bindings / controls**.
+  This appends a new optional binding; existing hat/button assignments are retained.
+  Neither keyboard nor throttle domain switching has a default assignment.
+- **A/A:** confirmed aircraft and missile contacts. F7/MODE cycles STBY, SRC/RWS,
+  TWS, ACM and TRK. **ACM** is now an air-only boresight display gate (up to 10 km,
+  ±10° azimuth/elevation, further bounded by the aircraft profile). BORE denotes
+  its fixed centre; antenna slew does not move this gate. Acquisition stays manual.
+- **A/G:** confirmed ground and naval contacts. F7/MODE cycles STBY, SURF and TRK;
+  air-only TWS/ACM shortcuts do nothing here. This is a surface-contact PPI, not
+  synthetic terrain imagery, SAR or GMTI. It adds no native detection capability.
+- Each domain remembers its own mode during the sortie. A new aircraft starts in
+  A/A SRC/RWS. Native radar power, waveform display choice and zoom are separate.
+- Switching domains preserves measurement history and native weapon selections.
+  Selected targets in the other domain disappear from the scope; the readout says
+  **PRIMARY IN OTHER DOMAIN / SELECTION RETAINED** when applicable. Next primary
+  chooses an eligible selection in the current domain. Returning reveals contacts
+  only while their measured tracks remain valid. World markers retain the normal
+  sensor-evidence rules and are not filtered by this display choice.
+- A mode change clears the old cursor preview and cancels held targeting gestures;
+  release the hat before designating again. It does not clear the native target list.
+
+### Cursor and selections
+
 - Slew the cursor over a return. A white preview bracket identifies the contact.
 - Tap the learned center: add it to the selected list and make it primary.
 - Designate another return: both stay selected; the newly chosen one is primary.
@@ -85,7 +115,11 @@ unobserved position.
    input should designate a target on resume; release before using controls again.
 9. Check F-22E and the Eclipse MFD, adjacent instruments, RWR, missile camera and
    weapon guidance. Those integration/visual checks need a live flight.
+10. With detected aircraft and ground/naval targets, switch A/A–A/G using the
+    popout, learned key and optional throttle button. Confirm both headers agree,
+    domains filter correctly, and selections survive switching back. Try switching
+    with designate held, CUR OFF, paused, and after changing aircraft.
 
-Build and 91 deterministic regression checks pass. This document is a test guide,
+Build and deterministic regression checks are available locally. This document is a test guide,
 not a claim that all aircraft layouts and third-party controls have been flight-tested.
 New work stays on the private NG branch; the upstream performance PR is unchanged.

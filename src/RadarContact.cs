@@ -10,15 +10,6 @@ namespace RDA
         Neutral
     }
 
-    internal enum ContactKind
-    {
-        Unknown,
-        Air,
-        Ground,
-        Naval,
-        Missile
-    }
-
     internal enum PositionQuality
     {
         Fresh,

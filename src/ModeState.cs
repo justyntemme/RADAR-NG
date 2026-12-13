@@ -3,15 +3,6 @@ using UnityEngine;
 
 namespace RDA
 {
-    internal enum RadarMode
-    {
-        Standby,
-        SrcRws,
-        Tws,
-        Acm,
-        Trk
-    }
-
     internal enum RadarWaveform
     {
         Pulse,
@@ -45,7 +36,31 @@ namespace RDA
         private const float ElevClampDeg = 60f;
         private const float ScanCenterClampDeg = 90f;
 
-        internal RadarMode Mode { get; private set; } = RadarMode.SrcRws;
+        internal readonly NgRadarModes NgModes = new NgRadarModes();
+        private RadarMode _legacyMode = RadarMode.SrcRws;
+        internal RadarMode Mode
+        {
+            get => NgConfig.Manual.Value ? NgModes.Mode : _legacyMode;
+            private set { if (NgConfig.Manual.Value) NgModes.SetMode(value); else _legacyMode = value; }
+        }
+        internal string DomainLabel => NgModes.DomainLabel;
+        internal string PageLabel => NgConfig.Manual.Value ? DomainLabel + " " + StatusLabel : StatusLabel;
+        internal void ToggleDomain() => SetDomain(NgModes.Domain == RadarDomain.Air ? RadarDomain.Surface : RadarDomain.Air);
+        internal void SetDomain(RadarDomain domain)
+        {
+            if (!NgConfig.Manual.Value || !NgModes.SetDomain(domain)) return;
+            ResetNgAcquisition();
+            Log.Info("Radar display " + PageLabel);
+        }
+        private void ResetNgAcquisition()
+        {
+            AcmCandidateId = null; AcmDwellElapsed = AcmOutGateElapsed = 0;
+            LockedElevationDeg = null; SoftTrkFromVanilla = false; ModeBeforeVanillaLock = null;
+            // The native weapon list and measured history are intentionally untouched.
+            ScanAzimuthDeg = 0;
+        }
+        internal bool AcceptsNgContact(RadarContact c) => NgModes.Accepts(c.Kind, c.RangeMeters,
+            c.AzimuthDeg, c.ElevationDeg, Limits.MaxRangeKm, Limits.HalfFovDeg);
         internal RadarWaveform Waveform { get; private set; } = RadarWaveform.Pulse;
         internal float ScanAzimuthDeg { get; private set; }
 
@@ -65,7 +80,16 @@ namespace RDA
         internal IReadOnlyList<int> LockedContactIds => _lockedContactIds;
 
         internal bool Locked { get; private set; }
-        internal float AntennaElevationDeg { get; private set; }
+        private float _antennaElevationDeg;
+        internal bool NgBoresight => NgConfig.Manual.Value && Mode == RadarMode.Acm;
+        internal float AntennaElevationDeg
+        {
+            get => NgBoresight ? 0f : _antennaElevationDeg;
+            private set => _antennaElevationDeg = value;
+        }
+        internal string ElevationLabel => NgBoresight ? "BORE" : ElevAuto ? "AUTO" : "MAN";
+        internal float DisplayScanRangeMeters(float hardwareRangeMeters) => NgBoresight
+            ? Mathf.Min(hardwareRangeMeters, Limits.MaxRangeKm * 1000f) : hardwareRangeMeters;
         internal bool ElevAuto { get; set; } = true;
         internal int? AcmCandidateId { get; set; }
         internal float AcmDwellElapsed { get; set; }
@@ -85,14 +109,19 @@ namespace RDA
         /// <summary>True when Mode was soft-set to TRK because vanilla targetList became nonempty.</summary>
         internal bool SoftTrkFromVanilla { get; set; }
 
-        internal ModeLimits Limits => LimitsFor(Mode, ActiveProfile);
+        internal ModeLimits Limits => NgConfig.Manual.Value && Mode == RadarMode.Acm
+            ? new ModeLimits(Mathf.Min(10f, ActiveProfile.HalfFovDeg), Mathf.Min(10f, ActiveProfile.MaxRangeKm),
+                Mathf.Max(1, ActiveProfile.MaxTracks), true, false)
+            : LimitsFor(Mode, ActiveProfile);
 
         /// <summary>Mode label kept as ACM even when STT-locked; status strip uses StatusLabel.</summary>
         internal string StatusLabel
         {
             get
             {
-                if (NgConfig.Manual.Value) return Label(Mode) + (Locked ? " SEL" : "");
+                if (NgConfig.Manual.Value) return
+                    (NgModes.Domain == RadarDomain.Surface && Mode == RadarMode.SrcRws ? "SURF" : Label(Mode)) +
+                    (Locked ? " SEL" : "");
                 if (Locked)
                 {
                     return Mode switch
@@ -186,6 +215,7 @@ namespace RDA
         /// <summary>Effective wedge center relative to nose. ACM A/G honors scan slew; TRK stays boresight.</summary>
         internal float EffectiveScanCenterAzimuthDeg()
         {
+            if (NgConfig.Manual.Value && Mode == RadarMode.Acm) return 0f;
             if (Mode == RadarMode.Trk)
             {
                 return 0f;
@@ -196,6 +226,11 @@ namespace RDA
 
         internal void SetMode(RadarMode mode)
         {
+            if (NgConfig.Manual.Value)
+            {
+                if (NgModes.SetMode(mode)) { ResetNgAcquisition(); Log.Info("Radar display " + PageLabel); }
+                return;
+            }
             if (Mode == mode)
             {
                 return;
@@ -233,6 +268,13 @@ namespace RDA
 
         internal void Cycle(int delta)
         {
+            if (NgConfig.Manual.Value)
+            {
+                int before = NgModes.Revision;
+                NgModes.Cycle(delta);
+                if (before != NgModes.Revision) ResetNgAcquisition();
+                return;
+            }
             int count = 5;
             int next = ((int)Mode + delta) % count;
             if (next < 0)
@@ -298,6 +340,7 @@ namespace RDA
 
         internal void SlewScan(int direction)
         {
+            if (NgBoresight) return;
             float step = Mathf.Max(1f, Config.ScanSlewStepDeg.Value) * direction;
             ScanCenterAzimuthDeg = Mathf.Clamp(ScanCenterAzimuthDeg + step, -ScanCenterClampDeg, ScanCenterClampDeg);
             if (Mode == RadarMode.Acm)
@@ -510,18 +553,21 @@ namespace RDA
 
         internal void ElevUp()
         {
+            if (NgBoresight) return;
             ElevAuto = false;
             AntennaElevationDeg = Mathf.Clamp(AntennaElevationDeg + Config.ElevStepDeg.Value, -ElevClampDeg, ElevClampDeg);
         }
 
         internal void ElevDown()
         {
+            if (NgBoresight) return;
             ElevAuto = false;
             AntennaElevationDeg = Mathf.Clamp(AntennaElevationDeg - Config.ElevStepDeg.Value, -ElevClampDeg, ElevClampDeg);
         }
 
         internal void ToggleElevAuto()
         {
+            if (NgBoresight) return;
             ElevAuto = !ElevAuto;
         }
 
@@ -604,6 +650,19 @@ namespace RDA
         /// </summary>
         private float ResolveAutoElevTarget(IReadOnlyList<RadarContact>? contacts, float ownshipHatMeters)
         {
+            if (NgConfig.Manual.Value)
+            {
+                if (Mode == RadarMode.Acm) return 0f;
+                // Only use eligible measured contacts from this domain, never a hidden selection's live position.
+                RadarContact? nearest = null;
+                if (contacts != null) foreach (RadarContact c in contacts)
+                {
+                    if (!AcceptsNgContact(c)) continue;
+                    if (c.Id == LockedContactId) return c.ElevationDeg;
+                    if (nearest == null || c.RangeMeters < nearest.RangeMeters) nearest = c;
+                }
+                return nearest?.ElevationDeg ?? (NgModes.Domain == RadarDomain.Surface ? AcmLookDownElev(ownshipHatMeters) : 0f);
+            }
             if (Locked && LockedElevationDeg.HasValue)
             {
                 return LockedElevationDeg.Value;

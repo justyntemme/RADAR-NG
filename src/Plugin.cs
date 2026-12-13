@@ -156,12 +156,12 @@ namespace RDA
             try
             {
                 RadarDiagnostics.Tick(_contacts, _modes);
-                if (RDA.Config.ToggleHotkey.Value.IsDown())
+                if (_settings?.CapturingShortcut != true && RDA.Config.ToggleHotkey.Value.IsDown())
                 {
                     RDA.Config.ShowWindow.Value = !RDA.Config.ShowWindow.Value;
                 }
 
-                if (RDA.Config.SettingsHotkey.Value.IsDown())
+                if (_settings?.CapturingShortcut != true && RDA.Config.SettingsHotkey.Value.IsDown())
                 {
                     _settings ??= new SettingsMenu();
                     _settings.Toggle();
@@ -175,83 +175,86 @@ namespace RDA
                 if (Application.isFocused && Time.timeScale > 0 && _contacts.InAircraft &&
                     _settings?.IsOpen != true && _ngInput?.Open != true)
                 {
-                    if (RDA.Config.CycleModeHotkey.Value.IsDown())
+                    if (NgConfig.Manual.Value && NgConfig.DomainShortcut.Value.IsDown()) _targeting?.ToggleDomain();
+                    else
                     {
-                        _modes.Cycle(+1);
-                    }
+                        if (RDA.Config.CycleModeHotkey.Value.IsDown())
+                        {
+                            _modes.Cycle(+1);
+                        }
 
-                    if (RDA.Config.NorthUpHotkey.Value.IsDown())
-                    {
-                        RDA.Config.NorthUp.Value = !RDA.Config.NorthUp.Value;
-                    }
+                        if (RDA.Config.NorthUpHotkey.Value.IsDown())
+                        {
+                            RDA.Config.NorthUp.Value = !RDA.Config.NorthUp.Value;
+                        }
 
-                    if (RDA.Config.RangeUpHotkey.Value.IsDown())
-                    {
-                        _modes.StepRange(+1);
-                    }
+                        if (RDA.Config.RangeUpHotkey.Value.IsDown())
+                        {
+                            _modes.StepRange(+1);
+                        }
 
-                    if (RDA.Config.RangeDownHotkey.Value.IsDown())
-                    {
-                        _modes.StepRange(-1);
-                    }
+                        if (RDA.Config.RangeDownHotkey.Value.IsDown())
+                        {
+                            _modes.StepRange(-1);
+                        }
 
-                    // ToggleLockHotkey / key 6: do not invent LOCK — vanilla target select / paint / clear.
-                    if (RDA.Config.ToggleLockHotkey.Value.IsDown())
-                    {
-                        Log.Info("Lock hotkey ignored — use game target lock (WeaponManager.targetList)");
-                    }
+                        // ToggleLockHotkey / key 6: do not invent LOCK — vanilla target select / paint / clear.
+                        if (RDA.Config.ToggleLockHotkey.Value.IsDown())
+                        {
+                            Log.Info("Lock hotkey ignored — use game target lock (WeaponManager.targetList)");
+                        }
 
-                    if (RDA.Config.ElevUpHotkey.Value.IsDown())
-                    {
-                        _modes.ElevUp();
-                        RDA.Config.ElevAuto.Value = _modes.ElevAuto;
-                    }
+                        if (RDA.Config.ElevUpHotkey.Value.IsDown())
+                        {
+                            _modes.ElevUp();
+                            RDA.Config.ElevAuto.Value = _modes.ElevAuto;
+                        }
 
-                    if (RDA.Config.ElevDownHotkey.Value.IsDown())
-                    {
-                        _modes.ElevDown();
-                        RDA.Config.ElevAuto.Value = _modes.ElevAuto;
-                    }
+                        if (RDA.Config.ElevDownHotkey.Value.IsDown())
+                        {
+                            _modes.ElevDown();
+                            RDA.Config.ElevAuto.Value = _modes.ElevAuto;
+                        }
 
-                    if (RDA.Config.ElevAutoHotkey.Value.IsDown())
-                    {
-                        _modes.ToggleElevAuto();
-                        RDA.Config.ElevAuto.Value = _modes.ElevAuto;
-                    }
+                        if (RDA.Config.ElevAutoHotkey.Value.IsDown())
+                        {
+                            _modes.ToggleElevAuto();
+                            RDA.Config.ElevAuto.Value = _modes.ElevAuto;
+                        }
 
-                    if (RDA.Config.ScanLeftHotkey.Value.IsDown())
-                    {
-                        _modes.SlewScan(-1);
-                    }
+                        if (RDA.Config.ScanLeftHotkey.Value.IsDown())
+                        {
+                            _modes.SlewScan(-1);
+                        }
 
-                    if (RDA.Config.ScanRightHotkey.Value.IsDown())
-                    {
-                        _modes.SlewScan(+1);
-                    }
+                        if (RDA.Config.ScanRightHotkey.Value.IsDown())
+                        {
+                            _modes.SlewScan(+1);
+                        }
 
-                    if (RDA.Config.ScanCenterHotkey.Value.IsDown())
-                    {
-                        _modes.ResetScanCenter();
-                    }
+                        if (RDA.Config.ScanCenterHotkey.Value.IsDown())
+                        {
+                            _modes.ResetScanCenter();
+                        }
 
-                    if (RDA.Config.CycleWaveformHotkey.Value.IsDown())
-                    {
-                        _modes.CycleWaveform();
-                    }
+                        if (RDA.Config.CycleWaveformHotkey.Value.IsDown())
+                        {
+                            _modes.CycleWaveform();
+                        }
 
-                    // R: cycle vanilla WeaponManager.targetList (missile guide) in ALL modes
-                    if (RDA.Config.CycleAcmDesignateHotkey.Value.IsDown() || Input.GetKeyDown(KeyCode.R))
-                    {
-                        if (NgConfig.Manual.Value) _targeting?.NextPrimary();
-                        else _contacts.CycleVanillaTargetList();
-                    }
+                        // R: cycle vanilla WeaponManager.targetList (missile guide) in ALL modes
+                        if (RDA.Config.CycleAcmDesignateHotkey.Value.IsDown() || Input.GetKeyDown(KeyCode.R))
+                        {
+                            if (NgConfig.Manual.Value) _targeting?.NextPrimary();
+                            else _contacts.CycleVanillaTargetList();
+                        }
 
-                    // Digit keys: only poll when anyKeyDown to skip idle frames.
-                    if (Input.anyKeyDown)
-                    {
-                        HandleDigitKeys(_modes);
+                        // Digit keys: only poll when anyKeyDown to skip idle frames.
+                        if (Input.anyKeyDown)
+                        {
+                            HandleDigitKeys(_modes);
+                        }
                     }
-
                 }
                 _contacts.Tick();
                 long cursorStarted = PerformanceStats.Begin();

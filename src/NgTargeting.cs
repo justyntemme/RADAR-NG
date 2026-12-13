@@ -18,8 +18,10 @@ namespace RDA
         private readonly List<int> _selectedIds = new List<int>(32);
         private string _message = "";
         private float _messageUntil;
+        private int _modeRevision = -1;
         internal bool Focused { get; set; } = true;
         internal int Session { get; private set; }
+        internal int ModeRevision => _modes.NgModes.Revision;
         internal int? PrimaryId => _selected.Count == 0 ? (int?)null : GameReflect.IdOf(_selected[0]);
         internal int SelectedCount => _selected.Count;
         internal int Limit => Mathf.Clamp(Mathf.Min(NgConfig.MaxSelections.Value,
@@ -36,7 +38,9 @@ namespace RDA
             {
                 Session++;
                 _owner = _contacts.Player; _cycle.Clear(); Cursor.Reset(); _selected.Clear(); _message = "";
+                _modes.NgModes.Reset();
             }
+            ClearStalePreview();
             Reconcile();
             _returns.Clear();
             if (!Active) { Cursor.Reset(); return; }
@@ -44,6 +48,17 @@ namespace RDA
                 if (Project(c, out float x, out float y))
                 { _returns.Add(new CursorReturn(c.Id, x, y)); if (_returns.Count >= 256) break; }
             Cursor.Resolve(_returns, .09f);
+        }
+        private void ClearStalePreview()
+        {
+            if (_modeRevision == _modes.NgModes.Revision) return;
+            _modeRevision = _modes.NgModes.Revision;
+            _returns.Clear(); Cursor.Resolve(_returns, .09f);
+        }
+        internal void ToggleDomain()
+        {
+            if (!Active || !Application.isFocused || Time.timeScale <= 0) return;
+            _modes.ToggleDomain(); ClearStalePreview();
         }
         private void Reconcile()
         {
@@ -68,6 +83,7 @@ namespace RDA
         internal bool Project(RadarContact c, out float x, out float y)
         {
             x = y = 0;
+            if (!_modes.AcceptsNgContact(c)) return false;
             if (_contacts.IsOwnshipOrCrewContact(c) || (c.PdAspectDimmed && !c.Locked)) return false;
             if (_modes.Mode == RadarMode.Standby && !c.FromDatalink) return false;
             float range = Mathf.Max(100, _modes.DisplayRangeKm() * 1000);
@@ -95,12 +111,13 @@ namespace RDA
             Cursor.Resolve(_returns, .09f);
         }
         internal void Nearby() { if (CanInput) Cursor.CycleNearby(); }
-        internal void SelectPreview() { if (CanInput) Designate(Cursor.Preview); }
+        internal void SelectPreview() { ClearStalePreview(); if (CanInput) Designate(Cursor.Preview); }
         internal void Designate(int? id)
         {
             if (!CanInput) return;
             PerformanceStats.Count(PerfCount.DesignationAttempt);
             RadarContact? c = Find(id);
+            if (c != null && !_modes.AcceptsNgContact(c)) { Message("TARGET OUTSIDE " + _modes.DomainLabel + " MODE"); return; }
             if (c == null || c.PositionQuality != PositionQuality.Fresh || !SensorVisibility.Allowed(c.Raw))
             { Message("NO FRESH CONTACT"); return; }
             if (c.Iff == IffRelation.Friend || c.Raw is not Unit unit || unit == null)
@@ -146,7 +163,7 @@ namespace RDA
             int? next = _cycle.Next(PrimaryId, id =>
             {
                 RadarContact? c = Find(id);
-                return c != null && c.PositionQuality == PositionQuality.Fresh && SensorVisibility.Allowed(c.Raw);
+                return c != null && _modes.AcceptsNgContact(c) && c.PositionQuality == PositionQuality.Fresh && SensorVisibility.Allowed(c.Raw);
             });
             if (next.HasValue) { Designate(next); return; }
             Message("NO OTHER FRESH SELECTION");
@@ -160,6 +177,7 @@ namespace RDA
                 RadarContact? c = Find(Cursor.Preview) ?? Find(PrimaryId);
                 string title = Cursor.Preview.HasValue ? "CUR " : "PRI ";
                 if (c == null) return PrimaryId.HasValue ? "SELECTED / TRACK LOST" : "CURSOR: NO RETURN";
+                if (!_modes.NgModes.AcceptsKind(c.Kind)) return "PRIMARY IN OTHER DOMAIN\nSELECTION RETAINED";
                 string label = c.Label.Length > 12 ? c.Label.Substring(0,12) : c.Label;
                 return title + label + " " + (c.RangeMeters / 1000).ToString("0.0") + "km\n" +
                     c.Source + " " + (c.PositionQuality == PositionQuality.Fresh ? "FRESH" : "COAST") +

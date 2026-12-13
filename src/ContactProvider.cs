@@ -1337,6 +1337,14 @@ namespace RDA
         /// <summary>ACM = A/G surface; SRC/RWS + TWS = air/missile only (drop ground/naval/building even from DL).</summary>
         private void FilterContactsByMode()
         {
+            if (NgConfig.Manual.Value)
+            {
+                // Domain filtering never erases measurements or changes native weapon selections.
+                // A selected track from the other domain must not leak back onto this page.
+                for (int i = _contacts.Count - 1; i >= 0; i--)
+                    if (IsOwnshipOrCrewContact(_contacts[i]) || !_modes.AcceptsNgContact(_contacts[i])) _contacts.RemoveAt(i);
+                return;
+            }
             if (_modes.Mode != RadarMode.Acm && _modes.Mode != RadarMode.Tws && _modes.Mode != RadarMode.SrcRws)
             {
                 return;
