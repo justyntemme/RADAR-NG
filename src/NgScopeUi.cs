@@ -61,8 +61,19 @@ namespace RDA
             if (ng.Focused)
             {
                 Vector2 pos = center + new Vector2(ng.Cursor.X, -ng.Cursor.Y) * radius;
-                ScopeDraw.Line(pos + new Vector2(-7,-5), pos + new Vector2(-7,5), Color.white, 1.5f);
-                ScopeDraw.Line(pos + new Vector2(7,-5), pos + new Vector2(7,5), Color.white, 1.5f);
+                Color previous = GUI.color;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    GUI.color = pass == 0 ? Color.black : Color.white;
+                    for (int i = 0; i < NgCursorGlyph.StrokeCount; i++)
+                    {
+                        CursorStroke stroke = NgCursorGlyph.Stroke(i);
+                        if (pass == 0) stroke = stroke.Expand(NgCursorGlyph.Outline);
+                        GUI.DrawTexture(new Rect(pos.x + stroke.X, pos.y + stroke.Y,
+                            stroke.Width, stroke.Height), ScopeDraw.Pixel);
+                    }
+                }
+                GUI.color = previous;
             }
             Event ev = Event.current;
             if (UnityEngine.Cursor.visible && scope.Contains(ev.mousePosition) && ng.CanInput &&

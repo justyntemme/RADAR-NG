@@ -11,6 +11,72 @@ internal static class Program
         _checks++;
     }
 
+    // A conservative point-sampling model of a reduced cockpit texture. This is
+    // not a Unity/GPU test; it catches thin-stroke coverage loss at subpixel phases.
+    private static int CursorPixels(bool legacy, double scale, double phaseX, double phaseY)
+    {
+        int pixels = 0;
+        for (int y=-10; y<=10; y++) for (int x=-10; x<=10; x++)
+        {
+            double px=(x+.5-phaseX)/scale, py=(y+.5-phaseY)/scale;
+            int count=legacy ? 2 : NgCursorGlyph.StrokeCount;
+            for (int i=0; i<count; i++)
+            {
+                CursorStroke r=legacy ? new CursorStroke(i==0 ? -5.5f : 4.5f,-4,1,8) : NgCursorGlyph.Stroke(i);
+                if (px>=r.X && px<r.X+r.Width && py>=r.Y && py<r.Y+r.Height)
+                { pixels++; break; }
+            }
+        }
+        return pixels;
+    }
+
+    private static void CheckCursorDrawing()
+    {
+        Check(CursorPixels(true,.5,.5,0)==0,
+            "Legacy cockpit hairlines can disappear between samples at half resolution");
+        Check(CursorPixels(false,.5,.5,0)>0,
+            "Thicker capped cursor retains coverage at the legacy disappearing position");
+        foreach (double scale in new[]{.4,.5,.75,1.0,1.5})
+        {
+            bool visible=true;
+            for (int y=0; y<16; y++) for (int x=0; x<16; x++)
+                visible &= CursorPixels(false,scale,x/16.0,y/16.0)>0;
+            Check(visible,"Cursor visible across 256 subpixel phases at scale " + scale);
+        }
+        bool centerClear=true, outlinesCover=true;
+        for (int i=0; i<NgCursorGlyph.StrokeCount; i++)
+        {
+            CursorStroke r=NgCursorGlyph.Stroke(i), o=r.Expand(NgCursorGlyph.Outline);
+            centerClear &= !(o.X<=0 && o.X+o.Width>=0 && o.Y<=0 && o.Y+o.Height>=0);
+            outlinesCover &= o.X<r.X && o.Y<r.Y && o.X+o.Width>r.X+r.Width && o.Y+o.Height>r.Y+r.Height;
+        }
+        Check(centerClear,"Reticle and outline leave the actual selection point visible");
+        Check(outlinesCover,"Dark outline fully surrounds every bright cursor stroke");
+        foreach (float radius in new[]{24f,60f,83f,180f})
+        {
+            bool visible=true;
+            float extent=radius/.92f;
+            for (int degrees=0; degrees<360; degrees++)
+            {
+                float cx=(float)Math.Sin(degrees*Math.PI/180)*radius;
+                float cy=(float)Math.Cos(degrees*Math.PI/180)*radius;
+                int strokes=0;
+                for (int i=0;i<NgCursorGlyph.StrokeCount;i++)
+                {
+                    CursorStroke r=NgCursorGlyph.Stroke(i);
+                    if (Math.Min(extent,cx+r.X+r.Width)>Math.Max(-extent,cx+r.X) &&
+                        Math.Min(extent,cy+r.Y+r.Height)>Math.Max(-extent,cy+r.Y)) strokes++;
+                }
+                visible &= strokes>=2;
+            }
+            Check(visible,"Cursor retains visible strokes around all scope edges at radius " + radius);
+        }
+        var stationary=new NgCursor(); stationary.Set(.98f,.1f);
+        for(int i=0;i<1000;i++) { stationary.Move(0,0,.016f,.55f,true);stationary.Resolve(Array.Empty<CursorReturn>(),.09f); }
+        Check(stationary.X==.98f && stationary.Y==.1f && stationary.Preview==null,
+            "Stationary cursor remains at outer scope without requiring a return or continued movement");
+    }
+
     private static void CheckNg()
     {
         var history = new NgTrackHistory<string>(2);
@@ -74,6 +140,7 @@ internal static class Program
     private static void Main()
     {
         CheckNg();
+        CheckCursorDrawing();
         var detections = new List<object>();
         var warnings = new List<object>();
         var failures = new List<string>();

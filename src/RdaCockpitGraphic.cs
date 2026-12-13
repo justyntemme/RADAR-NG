@@ -101,12 +101,6 @@ namespace RDA
                 float low = center.y + Mathf.Clamp((_modes.AntennaElevationDeg-half)/60f,-1,1)*radius;
                 float high = center.y + Mathf.Clamp((_modes.AntennaElevationDeg+half)/60f,-1,1)*radius;
                 Line(vh,new Vector2(tx+4,low),new Vector2(tx+4,high),grid,2);
-                if (ng.Focused)
-                {
-                    Vector2 cursor = center + new Vector2(ng.Cursor.X,ng.Cursor.Y)*radius;
-                    Line(vh,cursor+new Vector2(-5,-4),cursor+new Vector2(-5,4),Color.white);
-                    Line(vh,cursor+new Vector2(5,-4),cursor+new Vector2(5,4),Color.white);
-                }
             }
             int drawn = 0;
             foreach (RadarContact contact in _contacts.Contacts)
@@ -167,6 +161,23 @@ namespace RDA
                     if (threat.Kind == RwrKind.Lock || threat.Kind == RwrKind.Missile) Diamond(vh, point, 3f, tint);
                     else Box(vh, point, 2f, tint);
                 }
+            }
+
+            // Last in the scope mesh: contacts, rings and selection brackets cannot
+            // cover the cursor. Always draw while focused, even when stationary or
+            // over empty scope; no blink, sweep or preview condition controls it.
+            if (ng?.Focused == true)
+            {
+                Vector2 cursor = center + new Vector2(ng.Cursor.X, ng.Cursor.Y) * radius;
+                for (int pass = 0; pass < 2; pass++)
+                    for (int i = 0; i < NgCursorGlyph.StrokeCount; i++)
+                    {
+                        CursorStroke stroke = NgCursorGlyph.Stroke(i);
+                        if (pass == 0) stroke = stroke.Expand(NgCursorGlyph.Outline);
+                        Vector2 min = cursor + new Vector2(stroke.X, stroke.Y);
+                        Quad(vh, min, min + new Vector2(stroke.Width, stroke.Height),
+                            pass == 0 ? Color.black : Color.white);
+                    }
             }
         }
 
