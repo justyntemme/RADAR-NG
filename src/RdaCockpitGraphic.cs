@@ -52,6 +52,7 @@ namespace RDA
             bool ag = !NgConfig.Manual.Value && _modes.Mode == RadarMode.Acm && !_modes.Locked;
             bool north = Config.NorthUp.Value;
             bool scanning = _contacts.EngineRunning && _contacts.RadarPowered && _modes.Mode != RadarMode.Standby;
+            if (_modes.UsesSurfaceSensor) scanning=SurfaceSensor.Current?.Scanning==true;
 
             if (ag)
             {
@@ -149,6 +150,14 @@ namespace RDA
                 if (++drawn >= 256) break;
             }
 
+            GroundAttack? attack=ng==null?null:GroundAttack.Current;
+            if(attack!=null)
+            {
+                if(attack.Project(attack.Points.Current,out float px,out float py))
+                    Box(vh,center+new Vector2(px,py)*radius,5,Color.cyan);
+                if(attack.Project(attack.Points.Assignment?.Point,out float ax,out float ay))
+                    Diamond(vh,center+new Vector2(ax,ay)*radius,8,ScopeDraw.AmberLock);
+            }
             if (withRwr)
             {
                 float split = area.xMin + mainWidth;

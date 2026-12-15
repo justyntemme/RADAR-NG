@@ -1,4 +1,5 @@
 using UnityEngine;
+using RDA.Integration;
 
 namespace RDA
 {
@@ -13,18 +14,23 @@ namespace RDA
             GUI.Label(new Rect(10, 6, w - 20, 22), "RADAR-NG  " + modes.PageLabel + "  " +
                 modes.Waveform + "  " + modes.DisplayRangeKm().ToString("0.#") + " km", ScopeDraw.HeaderStyle);
             // One compact row scales to the existing popout width; cockpit remains a display-only page.
-            float controlWidth = (w - 20) / 7;
+            float controlWidth = (w - 20) / 8;
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && ng.Active && Application.isFocused && Time.timeScale > 0;
-            if (GUI.Button(new Rect(10, 32, controlWidth-3, 23), modes.DomainLabel)) ng.ToggleDomain();
-            if (GUI.Button(new Rect(10+controlWidth, 32, controlWidth-3, 23), "RNG -")) modes.StepRange(-1);
-            if (GUI.Button(new Rect(10+2*controlWidth, 32, controlWidth-3, 23), "RNG +")) modes.StepRange(1);
-            if (GUI.Button(new Rect(10+3*controlWidth, 32, controlWidth-3, 23), "MODE")) modes.Cycle(1);
-            if (GUI.Button(new Rect(10+4*controlWidth, 32, controlWidth-3, 23), "WAVE")) modes.CycleWaveform();
-            if (GUI.Button(new Rect(10+5*controlWidth, 32, controlWidth-3, 23), ng.Focused ? "CUR ON" : "CUR OFF")) ng.Focused = !ng.Focused;
+            if (GUI.Button(new Rect(10, 32, controlWidth-3, 23), modes.DomainLabel)) RadarControls.Run(RadarCommands.DomainToggle);
+            if (GUI.Button(new Rect(10+controlWidth, 32, controlWidth-3, 23), "RNG -")) RadarControls.Run(RadarCommands.RangeDecrease);
+            if (GUI.Button(new Rect(10+2*controlWidth, 32, controlWidth-3, 23), "RNG +")) RadarControls.Run(RadarCommands.RangeIncrease);
+            if (GUI.Button(new Rect(10+3*controlWidth, 32, controlWidth-3, 23), "MODE")) RadarControls.Run(RadarCommands.ModeCycle);
+            if (GUI.Button(new Rect(10+4*controlWidth, 32, controlWidth-3, 23), "WAVE")) RadarControls.Run(RadarCommands.Waveform);
+            bool flightEnabled=GUI.enabled;
+            GUI.enabled=flightEnabled && RadarControls.Current?.Availability(RadarCommands.WidthCycle).Succeeded==true;
+            if (GUI.Button(new Rect(10+5*controlWidth, 32, controlWidth-3, 23), new GUIContent("W "+(contacts.EffectiveHalfFovDeg()*2).ToString("0"),"Cycle display search width"))) RadarControls.Run(RadarCommands.WidthCycle);
+            GUI.enabled=flightEnabled;
+            if (GUI.Button(new Rect(10+6*controlWidth, 32, controlWidth-3, 23), ng.Focused ? "CUR ON" : "CUR OFF")) RadarControls.Run(RadarCommands.CursorFocus);
             GUI.enabled = enabled;
-            if (GUI.Button(new Rect(10+6*controlWidth, 32, controlWidth-3, 23), "Bindings")) { if (NgInput.Current != null) NgInput.Current.Open = true; }
-            float bottom = area.height - 104;
+            if (GUI.Button(new Rect(10+7*controlWidth, 32, controlWidth-3, 23), "Bindings")) RadarControls.Run(RadarCommands.Bindings);
+            bool ground=modes.NgModes.Domain==RadarDomain.Surface;
+            float bottom = area.height - (ground?142:104);
             Rect scope = new Rect(10, 62, w - 105, Mathf.Max(120, bottom - 66));
             Vector2 center = scope.center;
             float radius = Mathf.Min(scope.width, scope.height) * .46f;
@@ -34,7 +40,7 @@ namespace RDA
             ScopeDraw.Line(center - Vector2.up * radius, center + Vector2.up * radius, grid, 1);
             float heading = Config.NorthUp.Value ? contacts.OwnshipHeadingDeg : 0;
             ScopeDraw.Line(center, Polar(center, 7, heading), ScopeDraw.Phosphor, 2);
-            if (contacts.RadarPowered && modes.Mode != RadarMode.Standby)
+            if (modes.UsesSurfaceSensor ? SurfaceSensor.Current?.Scanning==true : contacts.RadarPowered && modes.Mode != RadarMode.Standby)
             {
                 float az = heading + modes.EffectiveScanCenterAzimuthDeg();
                 // Sensor range and screen zoom are independent. Native cone is shown solid,
@@ -65,6 +71,14 @@ namespace RDA
                 if (ng.Cursor.Preview == c.Id) ScopeDraw.CornerBrackets(new Rect(pos.x-10, pos.y-10, 20, 20), Color.white, 5, 1);
                 if (++drawn >= 256) break;
             }
+            GroundAttack? attack=GroundAttack.Current;
+            if(attack!=null && ground)
+            {
+                if(attack.Project(attack.Points.Current,out float px,out float py))
+                    ScopeDraw.Border(new Rect(center.x+px*radius-5,center.y-py*radius-5,10,10),Color.cyan,2);
+                if(attack.Project(attack.Points.Assignment?.Point,out float ax,out float ay))
+                    ScopeDraw.Diamond(center+new Vector2(ax,-ay)*radius,9,ScopeDraw.AmberLock);
+            }
             if (ng.Focused)
             {
                 Vector2 pos = center + new Vector2(ng.Cursor.X, -ng.Cursor.Y) * radius;
@@ -89,11 +103,11 @@ namespace RDA
                 Vector2 pos = (ev.mousePosition - center) / radius;
                 if (pos.sqrMagnitude <= 1)
                 {
-                    ng.Point(pos.x, -pos.y);
+                    RadarControls.Run(RadarCommands.CursorPoint,pos.x,-pos.y);
                     if (ev.type == EventType.MouseDown)
                     {
-                        if (ev.button == 0) ng.SelectPreview();
-                        else if (ev.button == 1) ng.Nearby();
+                        if (ev.button == 0) RadarControls.Run(RadarCommands.Designate);
+                        else if (ev.button == 1) RadarControls.Run(RadarCommands.Nearby);
                     }
                     ev.Use();
                 }
@@ -124,16 +138,30 @@ namespace RDA
             GUI.Label(new Rect(tx-12,ty+th,82,20), "-60", ScopeDraw.TinyStyle);
             GUI.Label(new Rect(tx-12,ty+th+18,82,38), "EL " + modes.AntennaElevationDeg.ToString("+0;-0;0") +
                 "\n" + modes.ElevationLabel, ScopeDraw.TinyStyle);
-            GUI.Label(new Rect(10,bottom-4,w-20,38), ng.Readout, ScopeDraw.TinyStyle);
             float bw = (w - 24) / 5;
             string[] labels = { "Designate", "Nearby", "Next primary", "Remove", "Clear all" };
             for (int i = 0; i < 5; i++)
                 if (GUI.Button(new Rect(10+i*bw,bottom+37,bw-3,25),labels[i]))
                 {
-                    if (i==0) ng.SelectPreview(); if (i==1) ng.Nearby(); if (i==2) ng.NextPrimary();
-                    if (i==3) ng.RemovePrimary(); if (i==4) ng.ClearSelections();
+                    if (i==0) RadarControls.Run(RadarCommands.Designate); if (i==1) RadarControls.Run(RadarCommands.Nearby); if (i==2) RadarControls.Run(RadarCommands.Next);
+                    if (i==3) RadarControls.Run(RadarCommands.Remove); if (i==4) RadarControls.Run(RadarCommands.Clear);
                 }
-            GUI.Label(new Rect(10,bottom+66,w-20,22), NativeRadarAccess.Label(contacts.RadarState) + "  " +
+            if(ground)
+            {
+                string[] pointLabels={"Contact → PT","Cursor → PT","Assign WPN","Unassign","Clear PT"};
+                string[] commands={RadarCommands.PointContact,RadarCommands.PointCursor,RadarCommands.PointAssign,RadarCommands.PointUnassign,RadarCommands.PointClear};
+                for(int i=0;i<commands.Length;i++)
+                {
+                    CommandResult available=RadarControls.Current!.Availability(commands[i]);
+                    GUI.enabled=enabled && available.Succeeded;
+                    if(GUI.Button(new Rect(10+i*bw,bottom+66,bw-3,25),new GUIContent(pointLabels[i],available.Succeeded?pointLabels[i]:available.Reason)))
+                        RadarControls.Run(commands[i]);
+                }
+                GUI.enabled=enabled;
+            }
+            GUI.Label(new Rect(10,bottom-4,w-20,38), ground && !string.IsNullOrEmpty(GUI.tooltip)?GUI.tooltip:ng.Readout, ScopeDraw.TinyStyle);
+            GUI.Label(new Rect(10,bottom+(ground?101:66),w-20,22), NativeRadarAccess.Label(contacts.RadarState) + "  " +
+                (ground && SurfaceSensor.Current!=null ? "M1 "+SurfaceSensor.Current.State+"  " : "")+
                 ng.Status + "  RWR " + rwr.Threats.Count, ScopeDraw.TinyStyle);
             GUI.DragWindow(new Rect(0,0,w,28));
         }

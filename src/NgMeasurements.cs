@@ -83,7 +83,7 @@ namespace RDA
                 if (range < 1) continue;
                 float bearing = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
                 into.Add(new RadarContact { Id = entry.Id, Raw = s.Raw, Label = s.Label, Source = s.Source,
-                    WorldPosition = world, MeasuredVelocity = s.Velocity, RangeMeters = range, AbsoluteBearingDeg = bearing,
+                    WorldPosition = world, MapPosition = global, MeasuredVelocity = s.Velocity, RangeMeters = range, AbsoluteBearingDeg = bearing,
                     AzimuthDeg = ContactProvider.Normalize180(bearing - own.OwnshipHeadingDeg),
                     ElevationDeg = Mathf.Asin(Mathf.Clamp(delta.y / range, -1, 1)) * Mathf.Rad2Deg,
                     AltitudeMeters = global.y, HeadingDeg = s.Heading, SpeedMps = s.Velocity.magnitude,

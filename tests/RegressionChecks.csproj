@@ -7,11 +7,18 @@
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../src/SurfaceSearchMath.cs" Link="SurfaceSearchMath.cs" />
+    <Compile Include="../src/SurfaceWorkBudget.cs" Link="SurfaceWorkBudget.cs" />
     <Compile Include="../src/NgTrackHistory.cs" Link="NgTrackHistory.cs" />
     <Compile Include="../src/NgCursor.cs" Link="NgCursor.cs" />
     <Compile Include="../src/NgCursorGlyph.cs" Link="NgCursorGlyph.cs" />
     <Compile Include="../src/NgSelection.cs" Link="NgSelection.cs" />
     <Compile Include="../src/NgRadarModes.cs" Link="NgRadarModes.cs" />
+    <Compile Include="../src/NgRangeSteps.cs" Link="NgRangeSteps.cs" />
+    <Compile Include="../src/GroundPointState.cs" Link="GroundPointState.cs" />
+    <Compile Include="../src/Integration/Contracts.cs" Link="Integration/Contracts.cs" />
+    <Compile Include="../src/Integration/RadarPageModel.cs" Link="Integration/RadarPageModel.cs" />
+    <Compile Include="../src/Integration/RadarInputGate.cs" Link="Integration/RadarInputGate.cs" />
     <Compile Include="../src/SensorEvidenceLedger.cs" Link="SensorEvidenceLedger.cs" />
     <Compile Include="../src/NativeRadarAccess.cs" Link="NativeRadarAccess.cs" />
     <Compile Include="../src/CockpitScopeMath.cs" Link="CockpitScopeMath.cs" />

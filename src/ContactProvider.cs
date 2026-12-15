@@ -314,6 +314,7 @@ namespace RDA
             _contacts.Clear();
             _measuredAll.Clear();
             NgMeasurements.Snapshot(this, _measuredAll);
+            SurfaceSensor.Current?.Append(_measuredAll);
             _contacts.AddRange(_measuredAll);
             float half = EffectiveHalfFovDeg();
             _datalinkCount = 0;
@@ -590,7 +591,7 @@ namespace RDA
 
             // Profile already blends native cone when PreferNativeRadarStats is on;
             // still soft-cap by live hardware envelope when readable.
-            return HardwareHalfFovDeg > 0f ? Mathf.Min(mode, HardwareHalfFovDeg) : mode;
+            return (HardwareHalfFovDeg > 0f ? Mathf.Min(mode, HardwareHalfFovDeg) : mode) * _modes.ScanWidthFraction;
         }
 
         private void RefreshProfileIfOwnshipChanged()
@@ -2362,6 +2363,7 @@ namespace RDA
                 Id = GameReflect.IdOf(raw),
                 Label = GameReflect.LabelOf(raw),
                 WorldPosition = world,
+                MapPosition = world.ToGlobalPosition(),
                 RangeMeters = range,
                 AzimuthDeg = az,
                 ElevationDeg = elev,

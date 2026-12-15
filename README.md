@@ -212,10 +212,13 @@ Solve runs with the contact throttle (~15 Hz). Lock strip shows the ETA line whe
 
 ## Build
 
-Requires the .NET SDK. Game install is optional for compile: without it, the project uses NuGet `BepInEx.Core` + `UnityEngine.Modules`.
+NG requires the .NET SDK and reference assemblies from a compatible Nuclear Option
+installation, including `Assembly-CSharp.dll` and `Rewired_Core.dll`. The older
+NuGet-only fallback is insufficient for NG's direct game API references. The game
+does not need to be running; a local copy of its managed assemblies is sufficient.
 
 ```bash
-dotnet build RDA.csproj -c Release
+dotnet build RDA.csproj -c Release -p:NuclearOptionDir="D:/Steam/steamapps/common/Nuclear Option"
 ```
 
 Output: `bin/Release/RDA.dll`
@@ -227,6 +230,18 @@ NuclearOptionDir = D:/Steam/steamapps/common/Nuclear Option
 ```
 
 If your Steam library differs, copy `Directory.Build.user.props.example` to `Directory.Build.user.props` and change the path. When that folder contains `BepInEx/core` and `NuclearOption_Data/Managed`, those assemblies are referenced instead of NuGet.
+
+For a separate reference directory, pass `-p:GameManaged=/path/to/managed` and
+`-p:BepInExCoreDir=/path/to/bepinex/core` instead. Do not commit game binaries.
+The standalone regression checks require .NET 8 or newer, without game references:
+
+```bash
+dotnet run --project tests/RegressionChecks.csproj -c Release
+```
+
+No GitHub Actions build/release workflow is currently configured. Pushing a tag
+does not build or publish a DLL. A future release workflow needs a runner provisioned
+with compatible game/BepInEx references, or an authenticated reference download.
 
 Target framework: **netstandard2.1** (nullable enabled).
 

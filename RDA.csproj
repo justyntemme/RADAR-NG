@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <Compile Remove="tests/**/*.cs" />
+    <Compile Remove="examples/**/*.cs" />
     <Reference Include="Rewired_Core">
       <HintPath>$(GameManaged)/Rewired_Core.dll</HintPath>
       <Private>false</Private>

@@ -16,6 +16,14 @@ namespace RDA
         internal RadarDomain Domain { get; private set; }
         internal RadarMode Mode => Domain == RadarDomain.Air ? _air : _surface;
         internal int Revision { get; private set; }
+        internal int WidthStep { get; private set; } = 2;
+        internal float WidthFraction => WidthStep == 0 ? .25f : WidthStep == 1 ? .5f : 1f;
+        internal void StepWidth(int direction, bool cycle = false)
+        {
+            if (Mode == RadarMode.Standby || Mode == RadarMode.Acm || Mode == RadarMode.Trk || direction == 0) return;
+            int next=WidthStep+Math.Sign(direction);
+            WidthStep=cycle ? (next+3)%3 : Math.Max(0,Math.Min(2,next));
+        }
         internal string DomainLabel => Domain == RadarDomain.Air ? "A/A" : "A/G";
         internal bool SetDomain(RadarDomain domain)
         {
@@ -37,7 +45,7 @@ namespace RDA
         }
         internal void Reset()
         {
-            Domain = RadarDomain.Air; _air = _surface = RadarMode.SrcRws; Revision++;
+            Domain = RadarDomain.Air; _air = _surface = RadarMode.SrcRws; WidthStep=2; Revision++;
         }
         internal bool AcceptsKind(ContactKind kind) => Domain == RadarDomain.Air
             ? kind == ContactKind.Air || kind == ContactKind.Missile

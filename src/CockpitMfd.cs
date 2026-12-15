@@ -19,6 +19,35 @@ namespace RDA
         private float _nextResolve, _nextRefresh;
         private string? _lastReason;
         private bool _failed;
+        private bool _external, _externalVisible;
+        internal bool AutomaticSuspended { get; private set; }
+        internal bool Failed => _failed || _scope?.Failed == true;
+        internal bool HasMount => _root != null && _target != null;
+        internal Vector2 OutputSize => _target != null ? _target.rect.size : Vector2.zero;
+        internal Rect PlotBounds
+        {
+            get
+            {
+                Vector2 size=OutputSize;
+                if(size.x<=0 || size.y<=0) return Rect.zero;
+                float plotWidth=size.x*.96f*(Config.ShowRwr.Value?.74f:1f), plotHeight=size.y*.66f;
+                float radius=Mathf.Min(plotWidth,plotHeight)*.46f;
+                return new Rect(.02f+(plotWidth*.5f-radius)/size.x,.18f+(plotHeight*.5f-radius)/size.y,
+                    radius*2/size.x,radius*2/size.y);
+            }
+        }
+        internal void SuspendAutomatic(bool suspend)
+        { AutomaticSuspended=suspend;if(suspend && _root!=null)_root.SetActive(false); }
+        internal void SetExternalVisible(bool visible)
+        { _externalVisible=visible;if(!visible && _root!=null)_root.SetActive(false); }
+        internal void PrepareExternal(RectTransform parent)
+        {
+            if(parent==null || parent.GetComponentInParent<Canvas>()==null || parent.rect.width<1 || parent.rect.height<1)
+                throw new InvalidOperationException("Mount requires a sized RectTransform under a live Canvas");
+            _external=true;_externalVisible=false;_aircraft=_contacts.Player;_target=parent;_cockpit=parent;
+            try { Build(parent);_root!.SetActive(false); }
+            catch { Dispose();throw; }
+        }
 
         internal CockpitMfd(ContactProvider contacts, ModeState modes, RwrPanel rwr)
         { _contacts = contacts; _modes = modes; _rwr = rwr; }
@@ -32,12 +61,13 @@ namespace RDA
             if (!ReferenceEquals(aircraft, _aircraft))
             {
                 Dispose();
+                if(_external){_failed=true;return;}
                 _aircraft = aircraft;
                 _nextResolve = 0;
                 _failed = false;
                 _lastReason = null;
             }
-            bool requested = Config.PreferCockpitMfd.Value && Config.ShowWindow.Value && _contacts.ShouldDrawHud;
+            bool requested = (_external ? _externalVisible : Config.PreferCockpitMfd.Value && !AutomaticSuspended) && Config.ShowWindow.Value && _contacts.ShouldDrawHud;
             if (aircraft == null || !requested)
             {
                 if (_root != null) _root.SetActive(false);
@@ -48,6 +78,7 @@ namespace RDA
             {
                 if (_root == null || _target == null || _cockpit == null)
                 {
+                    if(_external)throw new InvalidOperationException("External mount was destroyed");
                     if (Time.unscaledTime < _nextResolve) return;
                     _nextResolve = Time.unscaledTime + 2f;
                     Dispose();
@@ -177,6 +208,7 @@ namespace RDA
                 "ALT " + primary.AltitudeMeters.ToString("0") + " m  AZ " + primary.AzimuthDeg.ToString("+0;-0;0");
             if (NgConfig.Manual.Value && NgTargeting.Current != null) _targetInfo!.text = NgTargeting.Current.Readout;
             string state = _modes.Mode == RadarMode.Standby ? "RDA STBY" : NativeRadarAccess.Label(_contacts.RadarState);
+            if (_modes.UsesSurfaceSensor && SurfaceSensor.Current!=null) state="M1 "+SurfaceSensor.Current.State;
             _status!.text = state + "  " + _contacts.Contacts.Count + "  DL " + _contacts.DatalinkCount +
                 (Config.ShowRwr.Value ? "  RWR " + _rwr.Threats.Count : "") +
                 (NgConfig.Manual.Value && NgTargeting.Current != null ? "  " + NgTargeting.Current.Status : "") +

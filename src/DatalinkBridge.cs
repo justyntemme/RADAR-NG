@@ -322,6 +322,7 @@ namespace RDA
                 Id = id,
                 Label = label,
                 WorldPosition = world,
+                MapPosition = world.ToGlobalPosition(),
                 RangeMeters = range,
                 AzimuthDeg = az,
                 ElevationDeg = elev,

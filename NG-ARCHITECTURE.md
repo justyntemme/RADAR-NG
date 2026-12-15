@@ -14,15 +14,26 @@ changes retain native selections and measurement history, clear stale cursor
 previews, and require neutral HOTAS input. This applies to NG manual designation;
 the explicitly selected legacy implementation retains its previous behavior.
 
-The NOclickablecockpits integration contract is under discussion. No external API,
-presentation lease, bezel UI or dependency on that plugin has been implemented.
+The optional integration foundation is implemented as RADAR-owned API 1.1 in RDA.dll,
+with continued support for 1.0 consumers.
+See [INTEGRATION-API.md](INTEGRATION-API.md) for public signatures, contextual pages,
+notification/revision rules, the exclusive reversible Unity UI mounting lease and
+a consumer example. No bezel geometry or dependency on NOclickablecockpits is added.
+The host owns aircraft profiles, physical button hit testing and informational legends.
+NG PiP/hotkeys/HOTAS and public sessions share validated semantic operations. Search
+width is separate from steering and native radar physics; it also controls the
+experimental M1 surface sensor's search sector.
 
-The sensor model remains the native game's. This release does not implement War Thunder
-STT/seeker physics, new radar scan scheduling or native antenna steering. The DATA-hat
-antenna controls retain the RDA display/search-volume behavior; measured contacts are
-not erased when the display scan line passes away from them. Native radar activation,
-range, stealth, clutter, jamming, guidance and faction reporting remain authoritative.
-A selection is labeled SEL, not a claimed physical radar lock.
+The A/A sensor model remains the native game's; NG does not implement new native
+STT/seeker physics or antenna steering. In single-player A/G SURF mode, the optional
+[M1 surface sensor](SURFACE-M1.md) adds bounded vehicle/building search, terrain
+queries and unknown measured returns. It has its own approximate signal model and
+scan scheduler; it does not write native faction reports or grant world markers.
+The DATA-hat controls the displayed search volume and M1 antenna settings. Native
+A/A detection, guidance and faction reporting retain their existing paths.
+A selection is labeled SEL, not a claimed physical radar lock. Ground-point
+designation and explicit compatible-bomb assignment are described in
+[GROUND-ATTACK.md](GROUND-ATTACK.md).
 
 Implementation details:
 - Native detection callbacks capture global position and velocity only at observation.

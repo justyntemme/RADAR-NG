@@ -101,6 +101,7 @@ namespace RDA
         internal static void BindAll(ConfigFile file)
         {
             NgConfig.Bind(file);
+            SurfaceConfig.Bind(file);
             ToggleHotkey = file.Bind("Hotkeys", "Toggle", new KeyboardShortcut(KeyCode.F6), "Show or hide Oritasy's RADAR overlay.");
             CycleModeHotkey = file.Bind("Hotkeys", "CycleMode", new KeyboardShortcut(KeyCode.F7), "Cycle modes within the current NG domain: A/A STBY/SRC/TWS/ACM/TRK; A/G STBY/SURF/TRK. Legacy mode retains its original cycle.");
             NorthUpHotkey = file.Bind("Hotkeys", "NorthUp", new KeyboardShortcut(KeyCode.N), "Toggle heading-up / north-up.");

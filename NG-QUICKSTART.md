@@ -29,6 +29,11 @@ suspend input. Bindings persist across restarts.
 
 ### Air-to-air and air-to-ground
 
+The first A/G fixed-point attack workflow is documented in
+[GROUND-ATTACK.md](GROUND-ATTACK.md): contact/cursor → point → explicit weapon
+assignment. It is available from the PiP without clickable cockpit. This does not
+add SAR/GMTI or a native GPS capability to every bomb.
+
 - Click **A/A** or **A/G** in the popout toolbar to switch domains. Both displays
   show the current domain in their header. The cockpit MFD remains display-only.
 - For MFD-only use, open `/` settings and click **A/A–A/G key** to learn a keyboard
@@ -43,7 +48,13 @@ suspend input. Bindings persist across restarts.
   its fixed centre; antenna slew does not move this gate. Acquisition stays manual.
 - **A/G:** confirmed ground and naval contacts. F7/MODE cycles STBY, SURF and TRK;
   air-only TWS/ACM shortcuts do nothing here. This is a surface-contact PPI, not
-  synthetic terrain imagery, SAR or GMTI. It adds no native detection capability.
+  synthetic terrain imagery, SAR or GMTI. The experimental [Surface M1 sensor](SURFACE-M1.md)
+  adds its own bounded vehicle/building search in single-player SURF mode;
+  it does not modify native detection or faction reports.
+- The popout's **W** button cycles display search width through 25%, 50% and 100%
+  of the current envelope, independent of scan-centre steering. ACM/TRK/STBY keep
+  fixed width. This changes the drawn search window and M1 surface beam width,
+  not the native detector.
 - Each domain remembers its own mode during the sortie. A new aircraft starts in
   A/A SRC/RWS. Native radar power, waveform display choice and zoom are separate.
 - Switching domains preserves measurement history and native weapon selections.
@@ -54,6 +65,12 @@ suspend input. Bindings persist across restarts.
   sensor-evidence rules and are not filtered by this display choice.
 - A mode change clears the old cursor preview and cancels held targeting gestures;
   release the hat before designating again. It does not clear the native target list.
+
+Optional cockpit-control adapters can use API 1.0; see [INTEGRATION-API.md](INTEGRATION-API.md).
+An adapter may show contextual labels beside physical bezel buttons while RADAR
+continues rendering its plot. Installing such an adapter is not required. Radar's
+targeting cursor is separate from the cockpit mouse pointer; an explicit cockpit
+pointer claim allows HOTAS targeting while menus and pause still block it.
 
 ### Cursor and selections
 
@@ -83,6 +100,8 @@ cursor and one selection state. The popout also has range/mode/waveform controls
 - Hollow amber return and COAST: last measurement is aging. It disappears after
   its lifetime, normally 12 seconds; coasting contacts cannot be newly designated.
 - OWN: local radar/visual detector confirmation. DL: native faction report.
+- SURF: unknown surface return from the experimental M1 sensor; use Contact → PT
+  for a fixed coordinate, rather than expecting a native identified target lock.
 - Readout: preview (or primary), distance, source, freshness/age and altitude.
 - Footer S: selected count/limit; D: linked contacts; R: RWR threats.
 - Vertical tape: antenna elevation/search-height cue; numeric EL and AUTO/MAN remain.

@@ -3,6 +3,7 @@ using BepInEx;
 using BepInEx.Bootstrap;
 using HarmonyLib;
 using UnityEngine;
+using RDA.Integration;
 
 namespace RDA
 {
@@ -31,7 +32,11 @@ namespace RDA
         private ContactProvider? _contacts;
         private ModeState? _modes;
         private NgTargeting? _targeting;
+        private GroundAttack? _groundAttack;
+        private SurfaceSensor? _surface;
         private NgInput? _ngInput;
+        private RadarControls? _controls;
+        private RadarIntegration? _integration;
         private RwrPanel? _rwr;
         private SettingsMenu? _settings;
         private float _nextWindowPersist;
@@ -63,7 +68,17 @@ namespace RDA
             _cockpitMfd = new CockpitMfd(_contacts, _modes, _rwr);
             _settings = new SettingsMenu();
             _targeting = new NgTargeting(_contacts, _modes);
+            _surface = new SurfaceSensor(_contacts, _modes);
+            Log.Info("Surface M1 build: bounded local ground search; 64 registry entries/frame, configurable time/query budgets; summaries every 10s, detailed samples opt-in.");
+            _groundAttack = new GroundAttack(_contacts, _modes, _targeting);
+            CoordinateBombBridge.Install();
             _ngInput = new NgInput(_targeting, base.Config);
+            _controls = new RadarControls(_modes, _contacts, _targeting,
+                () => _settings?.SetOpen(true), () => { if (_ngInput != null) _ngInput.Open = true; },
+                () => _settings?.IsOpen == true || _ngInput?.Open == true || _integration?.Modal == true);
+            RadarControls.Current = _controls;
+            _integration = new RadarIntegration(_controls, _cockpitMfd, () => new CockpitMfd(_contacts, _modes, _rwr));
+            RadarApi.Provider = _integration;
             Log.Info("NG manual targeting=" + NgConfig.Manual.Value + ": measured tracks, cursor preview, multi-designation, native primary reconciliation. Throttle bindings: / settings.");
 
             // Heavy Harmony deferred to Start (one/two frames) so Oritasy / OritasyHud finish Awake first.
@@ -158,7 +173,7 @@ namespace RDA
                 RadarDiagnostics.Tick(_contacts, _modes);
                 if (_settings?.CapturingShortcut != true && RDA.Config.ToggleHotkey.Value.IsDown())
                 {
-                    RDA.Config.ShowWindow.Value = !RDA.Config.ShowWindow.Value;
+                    RadarControls.Run(RadarCommands.DisplayToggle);
                 }
 
                 if (_settings?.CapturingShortcut != true && RDA.Config.SettingsHotkey.Value.IsDown())
@@ -175,7 +190,7 @@ namespace RDA
                 if (Application.isFocused && Time.timeScale > 0 && _contacts.InAircraft &&
                     _settings?.IsOpen != true && _ngInput?.Open != true)
                 {
-                    if (NgConfig.Manual.Value && NgConfig.DomainShortcut.Value.IsDown()) _targeting?.ToggleDomain();
+                    if (NgConfig.Manual.Value) HandleNgHotkeys();
                     else
                     {
                         if (RDA.Config.CycleModeHotkey.Value.IsDown())
@@ -257,9 +272,11 @@ namespace RDA
                     }
                 }
                 _contacts.Tick();
+                _surface?.Tick();
                 long cursorStarted = PerformanceStats.Begin();
                 try { _targeting?.Tick(); }
                 finally { PerformanceStats.End(PerfPhase.CursorUpdate, cursorStarted); }
+                _groundAttack?.Tick();
                 _ngInput?.Tick(_settings?.IsOpen == true);
                 MissileRadarSupport.Tick(_contacts.Player);
                 _modes.EnginePowered = _contacts.EngineRunning;
@@ -302,6 +319,33 @@ namespace RDA
                 + " ShouldDrawHud=" + _contacts.ShouldDrawHud
                 + " window=(" + wr.x.ToString("F0") + "," + wr.y.ToString("F0")
                 + "," + wr.width.ToString("F0") + "x" + wr.height.ToString("F0") + ")");
+        }
+
+        private static void HandleNgHotkeys()
+        {
+            if (NgConfig.DomainShortcut.Value.IsDown()) { RadarControls.Run(RadarCommands.DomainToggle); return; }
+            if (RDA.Config.CycleModeHotkey.Value.IsDown()) RadarControls.Run(RadarCommands.ModeCycle);
+            if (RDA.Config.NorthUpHotkey.Value.IsDown()) RadarControls.Run(RadarCommands.NorthUp);
+            if (RDA.Config.RangeUpHotkey.Value.IsDown()) RadarControls.Run(RadarCommands.RangeIncrease);
+            if (RDA.Config.RangeDownHotkey.Value.IsDown()) RadarControls.Run(RadarCommands.RangeDecrease);
+            if (RDA.Config.ElevUpHotkey.Value.IsDown()) RadarControls.Run(RadarCommands.ElevUp);
+            if (RDA.Config.ElevDownHotkey.Value.IsDown()) RadarControls.Run(RadarCommands.ElevDown);
+            if (RDA.Config.ElevAutoHotkey.Value.IsDown()) RadarControls.Run(RadarCommands.ElevAuto);
+            if (RDA.Config.ScanLeftHotkey.Value.IsDown()) RadarControls.Run(RadarCommands.ScanLeft);
+            if (RDA.Config.ScanRightHotkey.Value.IsDown()) RadarControls.Run(RadarCommands.ScanRight);
+            if (RDA.Config.ScanCenterHotkey.Value.IsDown()) RadarControls.Run(RadarCommands.ScanCenter);
+            if (RDA.Config.CycleWaveformHotkey.Value.IsDown()) RadarControls.Run(RadarCommands.Waveform);
+            if (RDA.Config.CycleAcmDesignateHotkey.Value.IsDown() || Input.GetKeyDown(KeyCode.R)) RadarControls.Run(RadarCommands.Next);
+            if (!Input.anyKeyDown) return;
+            if (DigitDown(KeyCode.Alpha1,KeyCode.Keypad1)) RadarControls.Run(RadarCommands.Standby);
+            else if (DigitDown(KeyCode.Alpha2,KeyCode.Keypad2)) RadarControls.Run(RadarCommands.Search);
+            else if (DigitDown(KeyCode.Alpha3,KeyCode.Keypad3)) RadarControls.Run(RadarCommands.Tws);
+            else if (DigitDown(KeyCode.Alpha4,KeyCode.Keypad4)) RadarControls.Run(RadarCommands.Acm);
+            else if (DigitDown(KeyCode.Alpha5,KeyCode.Keypad5)) RadarControls.Run(RadarCommands.Track);
+            else if (DigitDown(KeyCode.Alpha7,KeyCode.Keypad7)) RadarControls.Run(RadarCommands.ElevUp);
+            else if (DigitDown(KeyCode.Alpha8,KeyCode.Keypad8)) RadarControls.Run(RadarCommands.ElevDown);
+            else if (DigitDown(KeyCode.Alpha9,KeyCode.Keypad9)) RadarControls.Run(RadarCommands.ElevAuto);
+            else if (DigitDown(KeyCode.Alpha0,KeyCode.Keypad0)) RadarControls.Run(RadarCommands.RangeIncrease);
         }
 
         private static void HandleDigitKeys(ModeState modes)
@@ -357,7 +401,11 @@ namespace RDA
             return Input.GetKeyDown(alpha) || Input.GetKeyDown(keypad);
         }
 
-        private void LateUpdate() => _cockpitMfd?.Tick();
+        private void LateUpdate()
+        {
+            _integration?.Tick();
+            _cockpitMfd?.Tick();
+        }
 
         private void OnGUI()
         {
@@ -377,7 +425,10 @@ namespace RDA
 
                 bool show = RDA.Config.ShowWindow.Value;
                 bool drawHud = show && _contacts != null && _contacts.ShouldDrawHud;
-                if (drawHud && _gui != null && (RDA.Config.KeepPopoutVisible.Value || _cockpitMfd?.Visible != true))
+                bool popout = _controls?.PopoutOverride ?? (RDA.Config.KeepPopoutVisible.Value ||
+                    !(_integration?.OwnsCockpit == true || _cockpitMfd?.Visible == true));
+                if (_controls != null) _controls.PopoutVisible = drawHud && popout;
+                if (drawHud && _gui != null && popout)
                 {
                     _gui.Draw();
                     if (Time.unscaledTime >= _nextWindowPersist)
@@ -427,6 +478,12 @@ namespace RDA
 
         private void OnDestroy()
         {
+            _surface?.Dispose();
+            CoordinateBombBridge.Dispose();
+            if(GroundAttack.Current==_groundAttack) GroundAttack.Current=null;
+            _integration?.Dispose();
+            if (RadarApi.Provider == _integration) RadarApi.Provider = null;
+            if (RadarControls.Current == _controls) RadarControls.Current = null;
             _cockpitMfd?.Dispose();
             HarmonyHooks.ReleaseLocalFeed();
             if (_harmony != null)

@@ -2,6 +2,7 @@ using System;
 using BepInEx.Configuration;
 using Rewired;
 using UnityEngine;
+using RDA.Integration;
 
 namespace RDA
 {
@@ -9,10 +10,12 @@ namespace RDA
     {
         internal static NgInput? Current { get; private set; }
         private readonly NgTargeting _targeting;
+        private static readonly string[] PointCommands={RadarCommands.PointContact,RadarCommands.PointCursor,RadarCommands.PointAssign,RadarCommands.PointUnassign,RadarCommands.PointClear};
         private readonly ConfigEntry<string> _deviceName;
-        private readonly ConfigEntry<int>[] _bindings = new ConfigEntry<int>[10];
+        private readonly ConfigEntry<int>[] _bindings = new ConfigEntry<int>[15];
         private readonly string[] _names = { "Cursor up", "Cursor right", "Cursor down", "Cursor left",
-            "Designate (hold: remove primary)", "Cycle nearby returns", "Next selected target", "Clear selections", "Cursor focus", "Switch A/A - A/G" };
+            "Designate (hold: remove primary)", "Cycle nearby returns", "Next selected target", "Clear selections", "Cursor focus", "Switch A/A - A/G",
+            "A/G contact to point", "A/G cursor to map point", "Assign point to weapon", "Unassign weapon point", "Clear ground point" };
         private Joystick? _device;
         private float _nextScan, _pressAt, _learnUntil;
         private bool _armed, _wasPressed, _holdFired, _learnNeutral;
@@ -21,7 +24,7 @@ namespace RDA
         private int _session = -1;
         private int _modeRevision = -1;
         private string _notice = "Bind a throttle thumb hat; flight-stick DATA controls stay unchanged.";
-        private Rect _window = new Rect(100, 90, 510, 490);
+        private Rect _window = new Rect(100, 60, 510, 635);
         internal bool Open { get; set; }
         internal bool Learning => _learning >= 0;
         internal NgInput(NgTargeting targeting, ConfigFile file)
@@ -49,13 +52,13 @@ namespace RDA
                 if (_device != match) { _device = match; Reset(); }
             }
             if (Learning) { LearnTick(); Reset(); return; }
-            if (!settingsOpen && NgConfig.Focus.Value.IsDown()) { _targeting.Focused = !_targeting.Focused; Reset(); }
+            if (!settingsOpen && NgConfig.Focus.Value.IsDown()) { RadarControls.Run(RadarCommands.CursorFocus); Reset(); }
             int focus = _bindings[8].Value;
-            if (!settingsOpen && !Open && _targeting.Active && Time.timeScale > 0 && !UnityEngine.Cursor.visible &&
+            if (!settingsOpen && !Open && _targeting.Active && Time.timeScale > 0 && RadarControls.HotasInputAllowed &&
                 _device != null && focus >= 0 && focus < _device.buttonCount && _device.GetButtonDown(focus))
-            { _targeting.Focused = !_targeting.Focused; Reset(); }
+            { RadarControls.Run(RadarCommands.CursorFocus); Reset(); }
             if (!_targeting.Active || !Config.ShowWindow.Value || Time.timeScale <= 0 ||
-                settingsOpen || Open || UnityEngine.Cursor.visible || _device == null)
+                settingsOpen || Open || !RadarControls.HotasInputAllowed || _device == null)
             { Reset(); return; }
             if (!_armed)
             {
@@ -64,24 +67,29 @@ namespace RDA
             }
             int domain = _bindings[9].Value;
             if (domain >= 0 && domain < _device.buttonCount && _device.GetButtonDown(domain))
-            { _targeting.ToggleDomain(); Reset(); return; }
+            { RadarControls.Run(RadarCommands.DomainToggle); Reset(); return; }
             // Changing domain is available even with the targeting cursor switched off.
             if (!_targeting.CanInput) { _wasPressed = false; _holdFired = false; return; }
-            _targeting.Move((Down(1) ? 1 : 0) - (Down(3) ? 1 : 0),
-                (Down(0) ? 1 : 0) - (Down(2) ? 1 : 0), Time.unscaledDeltaTime);
+            RadarControls.Run(RadarCommands.CursorMove,(Down(1) ? 1 : 0) - (Down(3) ? 1 : 0),
+                (Down(0) ? 1 : 0) - (Down(2) ? 1 : 0));
             bool pressed = Down(4);
             if (pressed && !_wasPressed) { _pressAt = Time.unscaledTime; _holdFired = false; }
             if (pressed && !_holdFired && Time.unscaledTime - _pressAt >= .7f)
-            { _holdFired = true; _targeting.RemovePrimary(); }
-            if (!pressed && _wasPressed && !_holdFired) _targeting.SelectPreview();
+            { _holdFired = true; RadarControls.Run(RadarCommands.Remove); }
+            if (!pressed && _wasPressed && !_holdFired) RadarControls.Run(RadarCommands.Designate);
             _wasPressed = pressed;
             for (int i = 5; i < 8; i++)
             {
                 int raw = _bindings[i].Value;
                 if (raw < 0 || raw >= _device.buttonCount || !_device.GetButtonDown(raw)) continue;
-                if (i == 5) _targeting.Nearby();
-                if (i == 6) _targeting.NextPrimary();
-                if (i == 7) _targeting.ClearSelections();
+                if (i == 5) RadarControls.Run(RadarCommands.Nearby);
+                if (i == 6) RadarControls.Run(RadarCommands.Next);
+                if (i == 7) RadarControls.Run(RadarCommands.Clear);
+            }
+            for(int i=10;i<_bindings.Length;i++)
+            {
+                int raw=_bindings[i].Value;
+                if(raw>=0 && raw<_device.buttonCount && _device.GetButtonDown(raw)) RadarControls.Run(PointCommands[i-10]);
             }
         }
         private string? Conflict(int raw)

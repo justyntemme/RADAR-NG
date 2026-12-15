@@ -20,6 +20,17 @@ namespace RDA
         private float _messageUntil;
         private int _modeRevision = -1;
         internal bool Focused { get; set; } = true;
+        internal bool LastOperationSucceeded { get; private set; }
+        internal string LastOperationMessage => _message;
+        internal bool CanDesignatePreview
+        {
+            get
+            {
+                RadarContact? c=Find(Cursor.Preview);
+                return c!=null && _modes.AcceptsNgContact(c) && c.PositionQuality==PositionQuality.Fresh &&
+                    c.Iff!=IffRelation.Friend && SensorVisibility.Allowed(c.Raw);
+            }
+        }
         internal int Session { get; private set; }
         internal int ModeRevision => _modes.NgModes.Revision;
         internal int? PrimaryId => _selected.Count == 0 ? (int?)null : GameReflect.IdOf(_selected[0]);
@@ -27,7 +38,7 @@ namespace RDA
         internal int Limit => Mathf.Clamp(Mathf.Min(NgConfig.MaxSelections.Value,
             _modes.ActiveProfile.Source == RadarProfileSource.Capacity ? 4 : _modes.ActiveProfile.MaxTracks), 1, 32);
         internal bool Active => NgConfig.Manual.Value && _contacts.InAircraft;
-        internal bool CanInput => Active && Focused && Config.ShowWindow.Value && Application.isFocused && Time.timeScale > 0;
+        internal bool CanInput => Active && Focused && Config.ShowWindow.Value && Application.isFocused && Time.timeScale > 0 && !Integration.RadarControls.ModalInputBlocked;
         internal bool Surface => false; // One shared PPI projection for all NG pages.
         internal NgTargeting(ContactProvider contacts, ModeState modes)
         { _contacts = contacts; _modes = modes; Current = this; }
@@ -110,10 +121,11 @@ namespace RDA
             if (Mathf.Abs(Cursor.X-x) > .002f || Mathf.Abs(Cursor.Y-y) > .002f) Cursor.Set(x, y);
             Cursor.Resolve(_returns, .09f);
         }
-        internal void Nearby() { if (CanInput) Cursor.CycleNearby(); }
-        internal void SelectPreview() { ClearStalePreview(); if (CanInput) Designate(Cursor.Preview); }
+        internal void Nearby() { LastOperationSucceeded=CanInput && Cursor.NearbyCount>0; if (LastOperationSucceeded) Cursor.CycleNearby(); }
+        internal void SelectPreview() { LastOperationSucceeded=false; ClearStalePreview(); if (CanInput) Designate(Cursor.Preview); }
         internal void Designate(int? id)
         {
+            LastOperationSucceeded=false;
             if (!CanInput) return;
             PerformanceStats.Count(PerfCount.DesignationAttempt);
             RadarContact? c = Find(id);
@@ -130,6 +142,7 @@ namespace RDA
                 value => aircraft.weaponManager.RemoveTargetList(value),
                 value => aircraft.weaponManager.AddTargetList(value));
             Reconcile();
+            LastOperationSucceeded=result==DesignationResult.Accepted || result==DesignationResult.AlreadyPrimary;
             if (result == DesignationResult.Accepted)
             {
                 PerformanceStats.Count(PerfCount.DesignationAccepted);
@@ -140,24 +153,28 @@ namespace RDA
         }
         internal void RemovePrimary()
         {
+            LastOperationSucceeded=false;
             if (!CanInput || _contacts.Player is not Aircraft a || a.weaponManager == null) return;
             Reconcile();
             if (_selected.Count == 0) { Message("NO SELECTION"); return; }
             Unit unit = _selected[0];
             a.weaponManager.RemoveTargetList(unit);
             Reconcile();
+            LastOperationSucceeded=!_selected.Contains(unit);
             Message(_selected.Contains(unit) ? "REMOVE REJECTED" : "PRIMARY REMOVED");
         }
         internal void ClearSelections()
         {
+            LastOperationSucceeded=false;
             if (!CanInput || _contacts.Player is not Aircraft a || a.weaponManager == null) return;
             Reconcile();
             var selected = _selected.ToArray();
             foreach (Unit u in selected) a.weaponManager.RemoveTargetList(u);
-            Reconcile(); Message(_selected.Count == 0 ? "SELECTIONS CLEARED" : "CLEAR INCOMPLETE");
+            Reconcile(); LastOperationSucceeded=_selected.Count==0; Message(_selected.Count == 0 ? "SELECTIONS CLEARED" : "CLEAR INCOMPLETE");
         }
         internal void NextPrimary()
         {
+            LastOperationSucceeded=false;
             if (!CanInput) return;
             Reconcile();
             int? next = _cycle.Next(PrimaryId, id =>
@@ -174,6 +191,7 @@ namespace RDA
             get
             {
                 if (Time.unscaledTime < _messageUntil) return _message;
+                if(GroundAttack.Current?.HasReadout==true) return GroundAttack.Current.Readout;
                 RadarContact? c = Find(Cursor.Preview) ?? Find(PrimaryId);
                 string title = Cursor.Preview.HasValue ? "CUR " : "PRI ";
                 if (c == null) return PrimaryId.HasValue ? "SELECTED / TRACK LOST" : "CURSOR: NO RETURN";

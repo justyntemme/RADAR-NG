@@ -30,7 +30,7 @@ namespace RDA
 
     internal sealed class ModeState
     {
-        internal static readonly float[] RangeStepsKm = { 5f, 10f, 20f, 40f, 80f, 160f, 240f };
+        internal static readonly float[] RangeStepsKm = NgRangeSteps.Steps;
 
         private const float ElevSlewDegPerSec = 45f;
         private const float ElevClampDeg = 60f;
@@ -88,7 +88,10 @@ namespace RDA
             private set => _antennaElevationDeg = value;
         }
         internal string ElevationLabel => NgBoresight ? "BORE" : ElevAuto ? "AUTO" : "MAN";
-        internal float DisplayScanRangeMeters(float hardwareRangeMeters) => NgBoresight
+        internal float ScanWidthFraction => NgConfig.Manual.Value && !NgBoresight && Mode != RadarMode.Trk ? NgModes.WidthFraction : 1f;
+        internal bool UsesSurfaceSensor => NgConfig.Manual.Value && NgModes.Domain==RadarDomain.Surface && SurfaceConfig.Enabled.Value;
+        internal float DisplayScanRangeMeters(float hardwareRangeMeters) => UsesSurfaceSensor
+            ? Mathf.Min(hardwareRangeMeters,SurfaceConfig.MaxRangeKm.Value*1000) : NgBoresight
             ? Mathf.Min(hardwareRangeMeters, Limits.MaxRangeKm * 1000f) : hardwareRangeMeters;
         internal bool ElevAuto { get; set; } = true;
         internal int? AcmCandidateId { get; set; }
@@ -287,21 +290,7 @@ namespace RDA
 
         internal void StepRange(int delta)
         {
-            float current = Config.RangeKm.Value;
-            int index = 0;
-            float best = float.MaxValue;
-            for (int i = 0; i < RangeStepsKm.Length; i++)
-            {
-                float d = Mathf.Abs(RangeStepsKm[i] - current);
-                if (d < best)
-                {
-                    best = d;
-                    index = i;
-                }
-            }
-
-            index = Mathf.Clamp(index + delta, 0, RangeStepsKm.Length - 1);
-            Config.RangeKm.Value = Mathf.Min(RangeStepsKm[index], EffectiveMaxRangeKm());
+            Config.RangeKm.Value = Mathf.Min(NgRangeSteps.Next(Config.RangeKm.Value,delta), EffectiveMaxRangeKm());
         }
 
         internal void SetRangeKm(float km)
@@ -570,6 +559,8 @@ namespace RDA
             if (NgBoresight) return;
             ElevAuto = !ElevAuto;
         }
+        internal void CenterAntenna()
+        { if(NgBoresight)return; AntennaElevationDeg=0;ElevAuto=false; }
 
         /// <summary>
         /// Advance scan + elev. When ElevAuto, slews toward lock / candidate / best air / ACM look-down.
@@ -577,6 +568,15 @@ namespace RDA
         /// </summary>
         internal void Tick(float dt, IReadOnlyList<RadarContact>? contacts = null, float ownshipHatMeters = 0f)
         {
+            if (UsesSurfaceSensor && SurfaceSensor.Current is SurfaceSensor surface)
+            {
+                if (surface.Scanning)
+                {
+                    ScanAzimuthDeg=surface.BeamAzimuth;
+                    AntennaElevationDeg=surface.Elevation;
+                }
+                return;
+            }
             if (Locked)
             {
                 LockElapsedSec += dt;
@@ -610,7 +610,7 @@ namespace RDA
                         ? baseScan * 0.7f
                         : baseScan * (20f / 90f);
             // Continuous ping-pong (no Mathf.Repeat wrap — that teleports +half → −half and looks like flashing).
-            float half = Mathf.Max(0.1f, Limits.HalfFovDeg);
+            float half = Mathf.Max(0.1f, Limits.HalfFovDeg * ScanWidthFraction);
             if (dt > 0f && !float.IsNaN(dt))
             {
                 if (_scanDir == 0f)

@@ -22,6 +22,7 @@ namespace RDA
         internal int Id;
         internal string Label = "?";
         internal Vector3 WorldPosition;
+        internal GlobalPosition? MapPosition;
         internal Vector3 MeasuredVelocity;
         internal float RangeMeters;
         internal float AzimuthDeg;

@@ -187,6 +187,9 @@ internal static class Program
 
     private static void Main()
     {
+        IntegrationChecks.Run(Check);
+        GroundPointChecks.Run(Check);
+        SurfaceChecks.Run(Check);
         CheckRadarDomains();
         CheckNg();
         CheckCursorDrawing();
