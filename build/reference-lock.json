@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "server_app_id": "3930080",
+  "server_build_id": "26327503",
+  "cache_revision": 1,
+  "bepinex_url": "https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.2/BepInEx_win_x64_5.4.23.2.zip",
+  "bepinex_sha256": "f752ce4e838f4c305b9da1404b6745f2cff23b8bfd494f79f0c84d0a01f59b46",
+  "game_dlls": [
+    "Assembly-CSharp.dll",
+    "Rewired_Core.dll",
+    "Mirage.dll",
+    "UnityEngine.dll",
+    "UnityEngine.CoreModule.dll",
+    "UnityEngine.IMGUIModule.dll",
+    "UnityEngine.InputLegacyModule.dll",
+    "UnityEngine.TextRenderingModule.dll",
+    "UnityEngine.PhysicsModule.dll",
+    "UnityEngine.UIModule.dll",
+    "UnityEngine.UI.dll"
+  ],
+  "bepinex_dlls": ["BepInEx.dll", "0Harmony.dll"]
+}

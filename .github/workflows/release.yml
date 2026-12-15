@@ -1,0 +1,106 @@
+name: Cloud build and release
+
+on:
+  push:
+    branches: [main, NG]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: radar-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Regression checks
+        run: dotnet run --project tests/RegressionChecks.csproj -c Release
+      - name: Reference cache and release packaging checks
+        run: python3 -m unittest discover -s tests -p 'test_ci_*.py'
+
+  build:
+    if: github.event_name != 'pull_request'
+    needs: checks
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Restore compile references
+        id: references
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .build/references
+          key: no-server-refs-windows-${{ hashFiles('build/reference-lock.json') }}
+      - name: Download official server references on cache miss
+        if: steps.references.outputs.cache-hit != 'true'
+        run: python scripts/ci-references.py fetch
+      - name: Verify reference versions and checksums
+        run: python scripts/ci-references.py verify
+      - name: Save small reference bundle
+        if: steps.references.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .build/references
+          key: ${{ steps.references.outputs.cache-primary-key }}
+      - name: Build plugin against server references
+        shell: pwsh
+        run: >-
+          dotnet build RDA.csproj -c Release --nologo
+          "-p:GameManaged=$env:GITHUB_WORKSPACE/.build/references/managed"
+          "-p:BepInExCoreDir=$env:GITHUB_WORKSPACE/.build/references/bepinex"
+      - name: Package plugin and documentation
+        shell: pwsh
+        env:
+          BUILD_REF_TYPE: ${{ github.ref_type }}
+          BUILD_REF_NAME: ${{ github.ref_name }}
+        run: |
+          if ($env:BUILD_REF_TYPE -eq 'tag') {
+            python scripts/ci-references.py package --tag $env:BUILD_REF_NAME
+          } else {
+            python scripts/ci-references.py package
+          }
+      - name: Upload mod package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: RADAR-NG-package
+          path: |
+            dist/RADAR-NG-*.zip
+            dist/RADAR-NG-*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: RADAR-NG-package
+          path: dist
+      - name: Publish tagged mod release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          args=(--verify-tag --generate-notes --title "RADAR-NG $RELEASE_TAG")
+          if [[ "$RELEASE_TAG" == *-* ]]; then args+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" dist/RADAR-NG-*.zip dist/RADAR-NG-*.zip.sha256 "${args[@]}"

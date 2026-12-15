@@ -239,9 +239,11 @@ The standalone regression checks require .NET 8 or newer, without game reference
 dotnet run --project tests/RegressionChecks.csproj -c Release
 ```
 
-No GitHub Actions build/release workflow is currently configured. Pushing a tag
-does not build or publish a DLL. A future release workflow needs a runner provisioned
-with compatible game/BepInEx references, or an authenticated reference download.
+GitHub-hosted builds and tagged releases are configured in
+`.github/workflows/release.yml`. They acquire dedicated-server references through
+anonymous SteamCMD on a cache miss and reuse a small, checksummed DLL cache on
+later runs. Only the mod package is published. See [RELEASES.md](RELEASES.md) for
+reference updates, cache behavior and version-tag requirements.
 
 Target framework: **netstandard2.1** (nullable enabled).
 

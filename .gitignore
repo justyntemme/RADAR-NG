@@ -8,3 +8,6 @@ Directory.Build.user.props
 *.dll
 *.pdb
 *.deps.json
+.build/
+dist/
+__pycache__/
